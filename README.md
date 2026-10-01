@@ -47,7 +47,7 @@ Caring Contacts uses these, so they are included unchanged:
 You need Node 24 installed (the exact version is in `.nvmrc`). In a terminal, inside this folder:
 
 ```
-npm install
+npm ci --include=dev
 npm run dev
 ```
 

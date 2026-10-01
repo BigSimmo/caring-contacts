@@ -1,0 +1,11 @@
+# Caring Contacts project instructions
+
+This is the standalone Caring Contacts repository. Read `README.md` for current project context and `docs/NEXT-STEPS.md` for owner-only prerequisites and outstanding clinical/privacy approval. Open only the relevant product, design, hazard, governance or verification documents for the task. Their current scoped safeguards remain binding; historical test counts are not fresh verification.
+
+The repository documents a synthetic prototype, not approval for real patients. Use invented data. Real sending, live providers, production data, credentials, migrations, hosting and clinical release require their separately applicable authority and documented prerequisites. Do not run the sender, contact a real number or use a live database merely to test an instruction change. Database checks use a disposable local database as documented.
+
+Keep Caring Contacts separate from PsychSift and Ward Flow. Its extraction history does not transfer their branch, remote, provider, deployment or model policies. Preserve this repository's security, privacy, sending, approval and governance controls. Shared personal preferences operate within the host hierarchy and complement these project safeguards.
+
+Before writing, establish the actual checkout, branch, dirty state and ownership; preserve concurrent work. Use this repository's current README/package scripts and relevant docs for proportionate checks at the requested stage. An instruction-only edit does not authorize installing dependencies, launching providers, running broad release tests, committing, pushing or deploying.
+
+For coding-task lifecycle and sanitised local handoff, read [task receipt guidance](docs/task-receipts.md).
