@@ -20,6 +20,8 @@
     "test:e2e": "node scripts/run-browser-tests.mjs",
     "caring-contacts:db:test": "node caring-contacts/run-db-tests.mjs",
     "sender": "node scripts/caring-contacts-sender.mjs",
+    "hooks:install": "node scripts/install-git-hooks.mjs",
+    "postinstall": "node scripts/install-git-hooks.mjs",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm test"
   },
   "dependencies": {
