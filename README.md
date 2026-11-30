@@ -95,7 +95,7 @@ CARING_CONTACTS_DATABASE_URL=postgres://postgres@127.0.0.1:54329/postgres npm ru
 
 - Type check: clean.
 - `npm test`: 92 files, 1,753 tests passed, 2 skipped.
-- Database checks on a fresh local Postgres 16: 222 passed, 1 skipped.
+- Database checks: originally run on Postgres 16 (222 passed, 1 skipped); CI and `caring-contacts/run-db-tests.mjs` now target Postgres 17 (`postgres:17`, 16+ schema-compatible).
 - `npm run build`: succeeds, and builds every Caring Contacts page and API route.
 - Browser journeys: 201 passed, 1 skipped. The skipped one only refreshes the screenshot
   atlas on request.
