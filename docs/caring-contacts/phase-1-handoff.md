@@ -112,7 +112,7 @@ this repository (`git cat-file -t 32d408c2f` → `fatal: Not a valid object name
 documents ever committed: `git log --all --name-only` across the full fetched history matches no
 path containing `hazard-log`, `message-review-pack` or `referral-feasibility`. The claim that they
 are "intact in history" was false, and it actively misdirected anyone trying to recover them. This
-is finding M6 of [`docs/audit/full-repository-audit-2026-09-02.md`](../audit/full-repository-audit-2026-09-02.md),
+is finding M6 of [`docs/audit/full-repository-audit-2026-09-02.md`](https://github.com/BigSimmo/PsychSift/blob/2b064bec8b4eb8cda44ea3076929f8feeaca6075/docs/audit/full-repository-audit-2026-09-02.md),
 independently confirmed there.
 
 Six documents — hazard log, evidence brief, referral feasibility, outreach drafts, message review
