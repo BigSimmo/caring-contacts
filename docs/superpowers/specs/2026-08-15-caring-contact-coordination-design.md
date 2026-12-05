@@ -2,7 +2,7 @@
 
 **Status:** synthetic design prototype only, 15 August 2026  
 **Decision source:** [approved rollout plan](../plans/2026-08-14-caring-contact-coordination-rollout.md), especially the Approved decision lock  
-**Design system:** [SPEC](../../design-system/SPEC.md), [TOKENS](../../design-system/TOKENS.md), [COMPONENTS](../../design-system/COMPONENTS.md) and [GATES](../../design-system/GATES.md)
+**Design system:** [SPEC](https://github.com/BigSimmo/PsychSift/blob/2b064bec8b4eb8cda44ea3076929f8feeaca6075/docs/design-system/SPEC.md), [TOKENS](https://github.com/BigSimmo/PsychSift/blob/2b064bec8b4eb8cda44ea3076929f8feeaca6075/docs/design-system/TOKENS.md), [COMPONENTS](https://github.com/BigSimmo/PsychSift/blob/2b064bec8b4eb8cda44ea3076929f8feeaca6075/docs/design-system/COMPONENTS.md) and [GATES](https://github.com/BigSimmo/PsychSift/blob/2b064bec8b4eb8cda44ea3076929f8feeaca6075/docs/design-system/GATES.md)
 
 ## 1. Scope and product boundary
 

@@ -9,8 +9,8 @@ dedicated caring-contact Supabase project are permitted with confirmation at the
 [coordination design spec](2026-08-15-caring-contact-coordination-design.md). Where this document and
 the 15 August decision lock disagree, §2 records the revision and this document wins.
 
-**Design system:** [SPEC](../../design-system/SPEC.md), [TOKENS](../../design-system/TOKENS.md),
-[COMPONENTS](../../design-system/COMPONENTS.md), [GATES](../../design-system/GATES.md).
+**Design system:** [SPEC](https://github.com/BigSimmo/PsychSift/blob/2b064bec8b4eb8cda44ea3076929f8feeaca6075/docs/design-system/SPEC.md), [TOKENS](https://github.com/BigSimmo/PsychSift/blob/2b064bec8b4eb8cda44ea3076929f8feeaca6075/docs/design-system/TOKENS.md),
+[COMPONENTS](https://github.com/BigSimmo/PsychSift/blob/2b064bec8b4eb8cda44ea3076929f8feeaca6075/docs/design-system/COMPONENTS.md), [GATES](https://github.com/BigSimmo/PsychSift/blob/2b064bec8b4eb8cda44ea3076929f8feeaca6075/docs/design-system/GATES.md).
 
 ## 0. Three phases, all of them buildable
 
