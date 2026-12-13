@@ -25,9 +25,9 @@
     "check": "npm run typecheck && npm run lint && npm run format:check && npm test"
   },
   "dependencies": {
-    "jose": "^6.2.19",
-    "lucide-react": "^1.87.0",
-    "next": "^16.5.0",
+    "jose": "^6.3.1",
+    "lucide-react": "^1.89.0",
+    "next": "^16.5.1",
     "pg": "^8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -40,19 +40,19 @@
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
-    "@testing-library/user-event": "^14.6.14",
-    "@types/node": "^26.6.11",
+    "@testing-library/user-event": "^14.6.15",
+    "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "eslint": "^10.16.0",
-    "eslint-config-next": "^16.5.0",
-    "jsdom": "^31.0.1",
-    "playwright": "^1.65.2",
+    "eslint-config-next": "^16.5.1",
+    "jsdom": "^31.1.0",
+    "playwright": "^1.66.0",
     "postcss": "^8.5.34",
     "prettier": "^3.10.2",
     "tailwindcss": "^4.3.1",
-    "typescript": "^6.0.0",
+    "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }
 }
