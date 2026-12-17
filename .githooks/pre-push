@@ -1,13 +1,32 @@
 #!/bin/sh
 set -eu
 remote="${1:-origin}"
+zero=0000000000000000000000000000000000000000
+status=0
 while read -r local_ref local_sha remote_ref remote_sha; do
+  [ -z "${remote_ref:-}" ] && continue
   case "$remote_ref" in
     refs/heads/main|refs/heads/master)
       if [ "${CONFIRM_PUSH_TO_MAIN:-}" != "I_CONFIRM_PUSH_TO_MAIN" ]; then
         echo "[pre-push] Refusing push to protected branch ($remote_ref on $remote) without CONFIRM_PUSH_TO_MAIN=I_CONFIRM_PUSH_TO_MAIN." >&2
-        exit 1
+        status=1
+        continue
       fi
       ;;
   esac
+  # Deleting a non-main branch, or creating a new one, is not a force-push.
+  [ "${local_sha:-}" = "$zero" ] && continue
+  [ "${remote_sha:-}" = "$zero" ] && continue
+  if [ "${CONFIRM_PUSH_TO_MAIN:-}" != "I_CONFIRM_PUSH_TO_MAIN" ]; then
+    if ! git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
+      echo "[pre-push] BLOCKED: cannot check whether this rewrites ${remote_ref#refs/heads/} (its remote tip is not in this checkout). Run git fetch first, then push again without --force." >&2
+      status=1
+      continue
+    fi
+    if ! git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
+      echo "[pre-push] BLOCKED: this rewrites ${remote_ref#refs/heads/} (a force-push). Force-pushing needs Josh's own words. Make a new commit on top instead, or push to a new branch name." >&2
+      status=1
+    fi
+  fi
 done
+exit $status
