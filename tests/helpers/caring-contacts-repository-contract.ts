@@ -1351,6 +1351,28 @@ export function describeCaringContactRepositoryContract(label: string, factory: 
         ).not.toContain(target.contact.id);
       });
 
+      it("records what became of a claimed send during a safety stop, and refuses to start one", async () => {
+        const { store } = await storeWithActivePlan();
+        const [first, second] = await store.listSendableContacts(PLAN_ID, { actor: COORDINATOR_A });
+        const claim = (contact: typeof first, label: string) =>
+          store.startContactDispatch(
+            { planId: PLAN_ID, contactId: contact.contact.id, expectedContactVersion: contact.contact.version },
+            writeContext(DISPATCHER_A, label),
+          );
+        const claimed = unwrap(await claim(first, "stop-claim"));
+        unwrap(
+          await store.stopService({ reason: "wrong-recipient", note: "n/a" }, writeContext(COORDINATOR_A, "stop-2")),
+        );
+        expect(await claim(second, "stop-claim-2")).toEqual({ ok: false, reason: "service-stopped" });
+        const missed = unwrap(
+          await store.recordContactMissed(
+            { planId: PLAN_ID, contactId: first.contact.id, expectedContactVersion: claimed.contact.version },
+            writeContext(DISPATCHER_A, "stop-missed"),
+          ),
+        );
+        expect(missed.contact.state).toBe("missed");
+      });
+
       it("refuses a human actor writing a delivery receipt by hand", async () => {
         const { store } = await storeWithActivePlan();
         const target = await firstSendable(store);
@@ -5288,6 +5310,9 @@ export function describeCaringContactRepositoryContract(label: string, factory: 
         clockInstant = "2026-03-03T03:00:00.001Z";
         expect(await store.claimInboundAutoReply({ senderKey: SENDER_KEY, windowMs: window })).toBe(true);
         expect(await store.claimInboundAutoReply({ senderKey: SENDER_KEY, windowMs: window })).toBe(false);
+
+        await store.releaseInboundAutoReply({ senderKey: SENDER_KEY });
+        expect(await store.claimInboundAutoReply({ senderKey: SENDER_KEY, windowMs: window })).toBe(true);
 
         // Two claims at once: exactly one wins.
         clockInstant = "2026-03-05T03:00:00.000Z";
