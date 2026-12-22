@@ -7,6 +7,7 @@ import { createDemoWorkspaceStore, DEMO_SEED_PATHWAY_VERSION_ID } from "@/lib/ca
 import { DEMO_TEAM_ID, demoActorForRole } from "@/lib/caring-contacts-server/session";
 import { PLAN_ASSURANCE_VALUES } from "@/lib/caring-contacts/assurances";
 import type { Clock } from "@/lib/caring-contacts/clock";
+import { inboundReplyActorsForTeam } from "@/lib/caring-contacts/inbound-replies";
 import {
   idempotencyKey,
   pathwayVersionId,
@@ -288,5 +289,31 @@ describe("signing in and the sending window", () => {
     });
     const week1Ids: string[] = [week1.contact.id, (await contactByLabel(h, h.plans.tui, "Week 1")).contact.id];
     expect(simulated.records.filter((record) => week1Ids.includes(record.reference))).toHaveLength(1);
+  });
+});
+
+describe("a STOP nobody has followed up", () => {
+  // A STOP received before the plan was running pauses nothing, so only this hold stands between
+  // the request and the next message.
+  it("holds the plan's messages even after the plan is started or resumed", async () => {
+    const { h, week1 } = await dueWeek1();
+    const { recorder } = inboundReplyActorsForTeam(DEMO_TEAM_ID);
+    const version = async () => (await h.store.getPlan(h.plans.kai, { actor: coordinator }))!.plan.version;
+    const recorded = await h.store.recordInboundReply(
+      { planId: h.plans.kai, replyId: "reply-safety-test-1", text: "STOP", kind: "optOutRequest" },
+      { actor: recorder, idempotencyKey: key("stop-text") },
+    );
+    expect(recorded.ok).toBe(true);
+    const resumed = await h.store.resumePlan(
+      { planId: h.plans.kai, expectedVersion: await version() },
+      { actor: coordinator, idempotencyKey: key("resume") },
+    );
+    expect(resumed.ok).toBe(true);
+
+    const transport = createSimulatedTransport();
+    const report = await run(h, h.store, transport);
+    expect(transport.records.map((record) => record.reference)).not.toContain(week1.contact.id);
+    expect(report.outcomes.find((o) => o.contactId === week1.contact.id)?.outcome).toBe("heldForOptOut");
+    expect((await contactByLabel(h, h.plans.kai, "Week 1")).contact.state).toBe("scheduled");
   });
 });

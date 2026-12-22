@@ -112,6 +112,8 @@ export type SenderOutcomeKind =
   | "needsReview"
   /** The approved window closed before it could go: recorded missed. */
   | "missedWindowClosed"
+  /** The patient asked to stop and nobody has followed that up: left scheduled, not claimed. */
+  | "heldForOptOut"
   /** Claimed, then held at the last look (stop, pause, window): nothing sent, recorded missed. */
   | "stoppedBeforeSend"
   /** Claimed, then its plan ended (withdrawal, death) before the send: nothing sent, cancelled. */
@@ -380,6 +382,11 @@ async function dispatchOne(
   if (!(await signIn(input, context.report))) return;
   if (!isWithinApprovedSendWindow(input.clock.now())) return;
 
+  if (await hasOpenOptOut(input, planId, reader)) {
+    note(stored, "heldForOptOut", "opt-out-not-followed-up");
+    return;
+  }
+
   // THE CLAIM. Everything above only read; this is the first write, and only its winner sends.
   const claimed = await input.store.startContactDispatch(
     { planId, contactId, expectedContactVersion: stored.contact.version },
@@ -438,6 +445,15 @@ async function dispatchOne(
 }
 
 /**
+ * A STOP pauses only a plan that is already running. One sent before the plan started, or to a
+ * paused plan that is then resumed, holds the messages until a person marks it followed up.
+ */
+async function hasOpenOptOut(input: RunContactSenderInput, plan: PlanId, reader: Actor): Promise<boolean> {
+  const open = await input.store.listOpenInboundReplies({ actor: reader });
+  return open.some((reply) => reply.planId === plan && reply.kind === "optOutRequest");
+}
+
+/**
  * The last look before the provider call: why this claimed contact must not go, or null. The reads
  * are of what a person can change in the seconds after the claim. A read that fails is a reason not
  * to send: nothing has left, so "not sent" is the truth.
@@ -457,6 +473,7 @@ async function reasonNotToSend(
       return { reason: "service-stopped", contactState };
     }
     if (plan?.plan.state !== "active") return { reason: `plan-${plan?.plan.state ?? "unavailable"}`, contactState };
+    if (await hasOpenOptOut(input, planId, reader)) return { reason: "opt-out-not-followed-up", contactState };
     if (contactState !== "processing") return { reason: `contact-${contactState ?? "unavailable"}`, contactState };
     const now = input.clock.now();
     if (windowClosed(stored, now) || !isWithinApprovedSendWindow(now)) {

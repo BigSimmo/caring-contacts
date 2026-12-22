@@ -53,6 +53,8 @@ export const STAFF_ALERT_REASONS = Object.freeze([
   "sending-window-missed",
   /** The automatic crisis-line reply to an incoming text may not have reached the person. */
   "crisis-reply-unconfirmed",
+  /** A message is being held because a STOP from the patient has not been followed up. */
+  "opt-out-not-followed-up",
   /** Sent, but what happened could not be confirmed or recorded; a person must check. */
   "outcome-needs-checking",
   /** The carrier answered "too many requests"; this run stopped sending. */

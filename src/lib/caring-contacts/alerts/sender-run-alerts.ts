@@ -16,6 +16,7 @@
 //
 //   exceptionBacklog -- something may or may not have reached the person, or the record is not
 //   right, and a person must check before anything else is done. Never re-sent automatically.
+//     * heldForOptOut          an unanswered STOP is holding the plan        (opt-out-not-followed-up)
 //     * sentStatusUnknown      the carrier's answer was ambiguous          (outcome-needs-checking)
 //     * sentButNotRecorded     sent, but the store refused to record it    (outcome-needs-checking)
 //     * receiptTimedOut        no delivery report within the timeout       (outcome-needs-checking)
@@ -45,6 +46,7 @@ import { staffAlert, type StaffAlert, type StaffAlertReason } from "./staff-aler
 const OUTCOME_ALERTS: Partial<Record<SenderOutcomeKind, { alertClass: AlertClass; reason: StaffAlertReason }>> = {
   notSentCarrierRefused: { alertClass: "permanentDeliveryFailure", reason: "messages-not-sent" },
   stoppedBeforeSend: { alertClass: "permanentDeliveryFailure", reason: "messages-not-sent" },
+  heldForOptOut: { alertClass: "exceptionBacklog", reason: "opt-out-not-followed-up" },
   needsReview: { alertClass: "permanentDeliveryFailure", reason: "messages-not-sent" },
   missedWindowClosed: { alertClass: "permanentDeliveryFailure", reason: "sending-window-missed" },
   sentStatusUnknown: { alertClass: "exceptionBacklog", reason: "outcome-needs-checking" },
