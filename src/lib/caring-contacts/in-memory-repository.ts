@@ -550,6 +550,9 @@ export function createInMemoryRepository(clock: Clock, options: RepositoryOption
       auditAction: method,
       objectType: "contact",
       objectId: input.contactId,
+      // A safety stop halts STARTING a send. Recording what became of one already claimed is never
+      // refused: it sends nothing, and refusing it would leave the record saying something untrue.
+      bypassServiceStopGate: action.type !== "startProcessing",
       stage: () => {
         const resolved = resolveContactForWrite(input, context.actor, permission);
         if (!resolved.ok) return resolved;

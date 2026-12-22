@@ -28,6 +28,11 @@
 // refused `stale-version` before it sends anything. The key is fresh on purpose: a replayed key
 // returns the ORIGINAL success, which would let two runs both believe they had claimed.
 //
+// LAST LOOK. Consent, death and the safety stop can change in the seconds after the claim, so the
+// stop, the plan, the contact and the sending window are all read again immediately before the
+// provider call (`reasonNotToSend`). Anything wrong sends nothing and records the truth: missed, or
+// the contact's own cancellation -- never "sent".
+//
 // NO AUTOMATIC RE-SENDS. The contact lifecycle has no way back from `processing` to `scheduled`,
 // and that is kept: once a send has been attempted, the outcome is recorded (sent, not sent, or
 // "status unavailable" when the carrier's answer was ambiguous) and a person reviews anything that
@@ -106,6 +111,10 @@ export type SenderOutcomeKind =
   | "needsReview"
   /** The approved window closed before it could go: recorded missed. */
   | "missedWindowClosed"
+  /** Claimed, then held at the last look (stop, pause, window): nothing sent, recorded missed. */
+  | "stoppedBeforeSend"
+  /** Claimed, then its plan ended (withdrawal, death) before the send: nothing sent, cancelled. */
+  | "cancelledBeforeSend"
   /** Another run claimed it first, or the store refused the claim. Nothing sent by this run. */
   | "notClaimed"
   /** Sent, but the store refused to record it. Needs a person; never re-sent. */
@@ -338,6 +347,17 @@ async function dispatchOne(
     return;
   }
 
+  const block = await reasonNotToSend(input, record, stored, reader);
+  if (block !== null) {
+    if (block.contactState === "cancelled") {
+      note(stored, "cancelledBeforeSend", block.reason);
+      return;
+    }
+    const marked = await markMissed(input, record, contactId, claimed.value.contact.version, dispatcher);
+    note(stored, marked.ok ? "stoppedBeforeSend" : "error", marked.ok ? block.reason : marked.reason);
+    return;
+  }
+
   const result = await input.transport.send({
     to,
     body: rendered.text,
@@ -372,6 +392,37 @@ async function dispatchOne(
   );
   if (result.outcome === "unknown") note(stored, "sentStatusUnknown", result.reason);
   else note(stored, "sent", recorded.ok ? undefined : recorded.reason);
+}
+
+/**
+ * The last look before the provider call: why this claimed contact must not go, or null. The reads
+ * are of what a person can change in the seconds after the claim. A read that fails is a reason not
+ * to send: nothing has left, so "not sent" is the truth.
+ */
+async function reasonNotToSend(
+  input: RunContactSenderInput,
+  record: PlanRecord,
+  stored: StoredContact,
+  reader: Actor,
+): Promise<{ reason: string; contactState?: StoredContact["contact"]["state"] } | null> {
+  const planId = record.plan.id;
+  try {
+    const plan = await input.store.getPlan(planId, { actor: reader });
+    const contacts = await input.store.listContacts(planId, { actor: reader });
+    const contactState = contacts.find((entry) => entry.contact.id === stored.contact.id)?.contact.state;
+    if (serviceStopBlocksDispatch(await input.store.getServiceState({ actor: reader }))) {
+      return { reason: "service-stopped", contactState };
+    }
+    if (plan?.plan.state !== "active") return { reason: `plan-${plan?.plan.state ?? "unavailable"}`, contactState };
+    if (contactState !== "processing") return { reason: `contact-${contactState ?? "unavailable"}`, contactState };
+    const now = input.clock.now();
+    if (windowClosed(stored, now) || !isWithinApprovedSendWindow(now)) {
+      return { reason: "outside-approved-send-window", contactState };
+    }
+    return null;
+  } catch {
+    return { reason: "pre-send-check-failed" };
+  }
 }
 
 async function timeOutMissingReceipts(

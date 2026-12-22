@@ -10,6 +10,7 @@
 //   it (no automatic re-sends, by design). A person needs to decide whether to phone instead.
 //     * notSentCarrierRefused  the carrier definitely refused it          (messages-not-sent)
 //     * needsReview            nothing sendable could be produced         (messages-not-sent)
+//     * stoppedBeforeSend      stopped or paused just before the send       (messages-not-sent)
 //     * missedWindowClosed     the approved window closed before it went  (sending-window-missed)
 //       -- the outcome a sender outage produces, which is exactly what the owner asked to hear about.
 //
@@ -22,6 +23,7 @@
 //
 //   not alerted:
 //     * sent                   it worked;
+//     * cancelledBeforeSend    the plan ended first; nothing should go;
 //     * notClaimed             another run took it, or the store refused the claim before anything
 //                              was sent -- that contact is still someone else's or still scheduled.
 //
@@ -41,6 +43,7 @@ import { staffAlert, type StaffAlert, type StaffAlertReason } from "./staff-aler
 
 const OUTCOME_ALERTS: Partial<Record<SenderOutcomeKind, { alertClass: AlertClass; reason: StaffAlertReason }>> = {
   notSentCarrierRefused: { alertClass: "permanentDeliveryFailure", reason: "messages-not-sent" },
+  stoppedBeforeSend: { alertClass: "permanentDeliveryFailure", reason: "messages-not-sent" },
   needsReview: { alertClass: "permanentDeliveryFailure", reason: "messages-not-sent" },
   missedWindowClosed: { alertClass: "permanentDeliveryFailure", reason: "sending-window-missed" },
   sentStatusUnknown: { alertClass: "exceptionBacklog", reason: "outcome-needs-checking" },
