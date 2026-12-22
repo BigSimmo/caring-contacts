@@ -146,6 +146,20 @@ export function alertDeliveryStatus(env: Env = process.env): AlertDeliveryStatus
   }
 }
 
+/**
+ * Real text messages with pretend alerts: nobody would hear that sending had failed. True also when
+ * the transport setting cannot be read, which fails closed.
+ */
+export function realSendingLacksRealAlerts(env: Env = process.env): boolean {
+  let simulatedSms = false;
+  try {
+    simulatedSms = configuredTransportKind(env) === "simulated";
+  } catch {
+    // Unreadable: treated as real.
+  }
+  return !simulatedSms && alertDeliveryStatus(env) !== "webhook";
+}
+
 type RaiseOptions = { env?: Env; clock?: Clock };
 
 /** Raises the alerts one sender run calls for. Never throws. */

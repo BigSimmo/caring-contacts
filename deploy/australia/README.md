@@ -456,6 +456,11 @@ refused. Without them, alerts are only written to the log.
 - The same alert is not repeated for an hour while the problem continues
   (`CARING_CONTACTS_ALERT_COOLDOWN_MINUTES`). If the channel cannot be reached, the next attempt is
   not held back.
+- The automatic crisis-line reply that may not have left is also always sent to the channel.
+
+**Real sending needs a real channel.** While alerts are `simulated`, real text sending is refused:
+the sender does not run and the health check answers 503. The automatic crisis-line reply and the
+staff connection test are not affected.
 
 **The health check.** `/api/caring-contacts/ready` now also reports `sender` and `alerts`. With real
 sending or live mode on, it answers 503 when no sender run has finished for 15 minutes

@@ -50,6 +50,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
   resetSenderTransportForTests();
   clearSimulatedStaffAlertOutbox();
@@ -91,7 +92,11 @@ describe("GET /api/caring-contacts/ready: the sender and alert checks", () => {
     vi.stubEnv("CARING_CONTACTS_SMS_TRANSPORT", "telstra");
 
     setProcessStartedAtForTests(new Date(Date.now() - 5 * MINUTE));
-    expect(await ready()).toMatchObject({ status: 200, body: { ok: true, sender: "starting" } });
+    // The sender is inside its grace; only the pretend alerts make this unready.
+    expect(await ready()).toMatchObject({
+      status: 503,
+      body: { ok: false, sender: "starting", realSending: "refused-alerts-not-real" },
+    });
 
     setProcessStartedAtForTests(new Date(Date.now() - 20 * MINUTE));
     const stalled = await ready();
@@ -103,6 +108,7 @@ describe("GET /api/caring-contacts/ready: the sender and alert checks", () => {
         caringContactsDatabase: "skipped",
         sender: "stalled",
         alerts: "simulated",
+        realSending: "refused-alerts-not-real",
       },
     });
     await vi.waitFor(() => expect(outboxClasses()).toEqual(["senderStalled"]));
@@ -115,8 +121,22 @@ describe("GET /api/caring-contacts/ready: the sender and alert checks", () => {
     expect(outboxClasses()).toEqual(["senderStalled"]);
   });
 
+  it("is ready for real sending once alerts go to a real channel, and refuses it while they are pretend", async () => {
+    vi.stubEnv("CARING_CONTACTS_SMS_TRANSPORT", "telstra");
+    setProcessStartedAtForTests(new Date(Date.now() - 1 * MINUTE));
+    expect(await ready()).toMatchObject({ status: 503, body: { realSending: "refused-alerts-not-real" } });
+    vi.stubEnv("CARING_CONTACTS_ALERT_DELIVERY", "webhook");
+    vi.stubEnv("CARING_CONTACTS_ALERT_WEBHOOK_URL", "https://alerts.example.test/hook");
+    const answer = await ready();
+    expect(answer).toMatchObject({ status: 200, body: { ok: true, alerts: "webhook" } });
+    expect(answer.body).not.toHaveProperty("realSending");
+  });
+
   it("reports a sender that stopped running as stalled, and a running one as running", async () => {
     vi.stubEnv("CARING_CONTACTS_SMS_TRANSPORT", "telstra");
+    vi.stubEnv("CARING_CONTACTS_ALERT_DELIVERY", "webhook");
+    vi.stubEnv("CARING_CONTACTS_ALERT_WEBHOOK_URL", "https://alerts.example.test/hook");
+    vi.stubGlobal("fetch", async () => new Response(null, { status: 200 }));
     setProcessStartedAtForTests(new Date(Date.now() - 3 * 60 * MINUTE));
     const { dispatcher } = senderActorsForTeam(DEMO_TEAM_ID);
 
@@ -125,7 +145,6 @@ describe("GET /api/caring-contacts/ready: the sender and alert checks", () => {
 
     vi.stubEnv("CARING_CONTACTS_SENDER_STALL_MINUTES", "1");
     expect(await ready()).toMatchObject({ status: 503, body: { ok: false, sender: "stalled" } });
-    await vi.waitFor(() => expect(simulatedStaffAlertOutbox()[0]).toMatchObject({ reason: "sender-run-overdue" }));
   });
 
   it("answers 503 when the staff-alert settings are refused, in every mode", async () => {
