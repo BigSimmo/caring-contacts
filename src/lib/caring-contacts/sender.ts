@@ -75,7 +75,7 @@ import { serviceStopBlocksDispatch } from "./service-state";
 import type { PathwayVersion } from "./pathway-versions";
 import { isDesignatedFictionalMobile, toAustralianMobileE164 } from "./transport/phone";
 import { CARRIER_RATE_LIMITED_REASON } from "./transport/telstra";
-import type { MessageTransport } from "./transport/types";
+import type { MessageTransport, TextMessageSendResult } from "./transport/types";
 
 export const SENDER_ACTOR_ID = actorId("system-contact-sender");
 
@@ -408,12 +408,18 @@ async function dispatchOne(
     return;
   }
 
-  const result = await input.transport.send({
-    to,
-    body: rendered.text,
-    reference: contactId,
-    deliveryReceiptUrl: input.deliveryReceiptUrlFor?.({ teamId: record.plan.teamId, planId, contactId }) ?? null,
-  });
+  // A send that throws may have left the building: recorded as unknown, never left part-way.
+  let result: TextMessageSendResult;
+  try {
+    result = await input.transport.send({
+      to,
+      body: rendered.text,
+      reference: contactId,
+      deliveryReceiptUrl: input.deliveryReceiptUrlFor?.({ teamId: record.plan.teamId, planId, contactId }) ?? null,
+    });
+  } catch {
+    result = { outcome: "unknown", reason: "carrier-send-failed" };
+  }
 
   if (result.outcome === "rejected") {
     if (result.reason === CARRIER_RATE_LIMITED_REASON) context.report.carrierRateLimited = true;

@@ -317,3 +317,18 @@ describe("a STOP nobody has followed up", () => {
     expect((await contactByLabel(h, h.plans.kai, "Week 1")).contact.state).toBe("scheduled");
   });
 });
+
+describe("a send that throws", () => {
+  it("is recorded as status unavailable at once, not left part-way, and not re-sent", async () => {
+    const { h, week1 } = await dueWeek1();
+    const report = await run(h, h.store, {
+      kind: "simulated",
+      reachesRealPhones: false,
+      send: async () => {
+        throw new Error("socket hang up");
+      },
+    });
+    expect(report.outcomes.find((o) => o.contactId === week1.contact.id)?.outcome).toBe("sentStatusUnknown");
+    expect((await contactByLabel(h, h.plans.kai, "Week 1")).contact.state).toBe("statusUnavailable");
+  });
+});
