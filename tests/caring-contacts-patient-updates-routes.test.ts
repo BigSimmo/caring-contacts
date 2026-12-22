@@ -54,6 +54,7 @@ import type { AccessRecord } from "@/lib/caring-contacts/access-audit";
 import { PLAN_ASSURANCE_VALUES } from "@/lib/caring-contacts/assurances";
 import { fixedClock } from "@/lib/caring-contacts/clock";
 import { idempotencyKey, pathwayVersionId, patientId, planId, referralId } from "@/lib/caring-contacts/ids";
+import { inboundReplyActorsForTeam, inboundReplyIdFor } from "@/lib/caring-contacts/inbound-replies";
 import { createInMemoryRepository } from "@/lib/caring-contacts/in-memory-repository";
 import { MOBILE_CHECK_MESSAGE } from "@/lib/caring-contacts/mobile-check";
 import type { CaringContactRepository } from "@/lib/caring-contacts/repository";
@@ -338,6 +339,36 @@ describe("POST /api/caring-contacts/plans/[planId]/mobile-check", () => {
       vi.useRealTimers();
       mocks.reachesRealPhones.current = false;
     }
+  });
+
+  it("texts nothing after a STOP until a person has followed it up", async () => {
+    const { store } = await seed();
+    const { recorder } = inboundReplyActorsForTeam(demoActorForRole("coordinator").teamId);
+    const replyId = inboundReplyIdFor(planId(PLAN_ID), "carrier-stop-1");
+    const stop = await store.recordInboundReply(
+      { planId: planId(PLAN_ID), replyId, text: "STOP", kind: "optOutRequest" },
+      { actor: recorder, idempotencyKey: idempotencyKey("MC-stop") },
+    );
+    if (!stop.ok) throw new Error(`STOP not recorded: ${stop.reason}`);
+    const send = async (key: string) =>
+      postMobileCheck({
+        action: "send",
+        expectedVersion: (await planState(store)).plan.version,
+        idempotencyKey: key,
+      });
+
+    const refused = await send("MC-after-stop");
+    expect(refused.status).toBe(422);
+    expect(await refused.json()).toEqual({ refusal: "mobile-check-opt-out-open" });
+    expect(mocks.sends).toEqual([]);
+
+    const followedUp = await store.markInboundReplyFollowedUp(
+      { planId: planId(PLAN_ID), replyId, expectedVersion: stop.value.version },
+      { actor: demoActorForRole("coordinator"), idempotencyKey: idempotencyKey("MC-followed-up") },
+    );
+    expect(followedUp.ok).toBe(true);
+    expect((await send("MC-after-follow-up")).status).toBe(200);
+    expect(mocks.sends).toHaveLength(1);
   });
 
   it("records nothing when the carrier does not take the message", async () => {

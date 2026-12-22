@@ -181,6 +181,37 @@ describe("POST /api/caring-contacts/inbound/webhook", () => {
     expect(JSON.stringify(simulatedStaffAlertOutbox())).not.toMatch(/412|hello/);
   });
 
+  it.each(["the carrier refuses it", "there is no way to send it"])(
+    "flags staff about the crisis reply when %s",
+    async (why) => {
+      clearSimulatedStaffAlertOutbox();
+      vi.stubEnv("CARING_CONTACTS_INBOUND_WEBHOOK_SECRET", SECRET);
+      const resolved = senderTransport();
+      vi.spyOn(contactSender, "senderTransport").mockImplementation(() => {
+        if (why === "there is no way to send it") throw new Error("not configured");
+        return {
+          ...resolved,
+          transport: { ...resolved.transport, send: async () => ({ outcome: "rejected", reason: "refused" }) },
+        };
+      });
+      expect((await inboundPost(inbound({ from: "0412 345 678", body: "hello" }))).status).toBe(200);
+      expect(simulatedStaffAlertOutbox()).toMatchObject([{ reason: "crisis-reply-unconfirmed", teamId: null }]);
+    },
+  );
+
+  it("flags nobody when the reply went, or the number is an invented one a real carrier never texts", async () => {
+    vi.stubEnv("CARING_CONTACTS_INBOUND_WEBHOOK_SECRET", SECRET);
+    clearSimulatedStaffAlertOutbox();
+    await inboundPost(inbound({ from: "0412 345 678", body: "hello" }));
+    const resolved = senderTransport();
+    vi.spyOn(contactSender, "senderTransport").mockReturnValue({
+      ...resolved,
+      transport: { ...resolved.transport, reachesRealPhones: true },
+    });
+    await inboundPost(inbound({ from: "0491570156", body: "hello" }));
+    expect(simulatedStaffAlertOutbox()).toEqual([]);
+  });
+
   it("answers an unknown number and stores nothing about it", async () => {
     vi.stubEnv("CARING_CONTACTS_INBOUND_WEBHOOK_SECRET", SECRET);
     const response = await inboundPost(inbound({ from: "0412 345 678", body: "STOP" }));

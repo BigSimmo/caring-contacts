@@ -277,6 +277,7 @@ export const REPOSITORY_REFUSALS = Object.freeze({
   mobileCheckNotAwaiting: MOBILE_CHECK_REFUSALS.notAwaiting,
   mobileCheckInProgress: MOBILE_CHECK_REFUSALS.inProgress,
   mobileCheckOutsideHours: MOBILE_CHECK_REFUSALS.outsideHours,
+  mobileCheckOptOutOpen: MOBILE_CHECK_REFUSALS.optOutOpen,
   mobileCheckSendFailed: MOBILE_CHECK_REFUSALS.sendFailed,
   contactDetailUnchanged: MOBILE_CHECK_REFUSALS.contactDetailUnchanged,
   patientMobileInvalid: MOBILE_CHECK_REFUSALS.patientMobileInvalid,

@@ -883,6 +883,11 @@ export const PLAN_ACTION_SERVICE_REFUSALS: Readonly<Record<string, PlanActionRef
       because: `It is outside the approved sending hours, so the service did not text the patient. ${NOTHING_RECORDED}`,
       changedBy: "Sending the test text during sending hours.",
     },
+    "mobile-check-opt-out-open": {
+      heading: "The patient asked for messages to stop",
+      because: `A STOP from this patient has not been followed up, so the service did not text them. ${NOTHING_RECORDED}`,
+      changedBy: "Following up the STOP and marking it followed up, then sending the test text only if they agree.",
+    },
     "mobile-check-send-failed": {
       heading: "The test text could not be sent",
       because: `The service tried to send the test text and the sending service did not take it, so the number check is unchanged. ${NOTHING_RECORDED}`,

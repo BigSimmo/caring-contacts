@@ -119,7 +119,12 @@ export async function POST(request: Request): Promise<Response> {
     autoReply: report.autoReply,
     ...(report.autoReplyReason ? { autoReplyReason: report.autoReplyReason } : {}),
   });
-  if (report.autoReply === "unconfirmed") await raiseCrisisReplyUnconfirmedAlert(store);
+  // A person who texted in and did not get the crisis numbers needs somebody to know. An invented
+  // number belongs to nobody, and "rateLimited" means the numbers already went earlier.
+  const crisisReplyMissing =
+    report.autoReply === "unconfirmed" ||
+    (report.autoReply === "notSent" && report.autoReplyReason !== "fictional-recipient");
+  if (crisisReplyMissing) await raiseCrisisReplyUnconfirmedAlert(store);
   if (report.recordingFailed) return json({ result: "retry" }, 503);
   return json({ result: "received" }, 200);
 }

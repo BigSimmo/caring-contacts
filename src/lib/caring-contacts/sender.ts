@@ -63,6 +63,7 @@ import { randomUUID } from "node:crypto";
 
 import { awstCalendarDay, type Clock } from "./clock";
 import { actorId, idempotencyKey, type ContactId, type PathwayVersionId, type PlanId, type TeamId } from "./ids";
+import { hasOpenOptOutFor } from "./inbound-replies";
 import { renderGovernedMessage } from "./message-copy";
 import type { ProviderStatus } from "./model";
 import type { Actor, SystemActor } from "./permissions";
@@ -455,8 +456,7 @@ async function dispatchOne(
  * paused plan that is then resumed, holds the messages until a person marks it followed up.
  */
 async function hasOpenOptOut(input: RunContactSenderInput, plan: PlanId, reader: Actor): Promise<boolean> {
-  const open = await input.store.listOpenInboundReplies({ actor: reader });
-  return open.some((reply) => reply.planId === plan && reply.kind === "optOutRequest");
+  return hasOpenOptOutFor(plan, await input.store.listOpenInboundReplies({ actor: reader }));
 }
 
 /**

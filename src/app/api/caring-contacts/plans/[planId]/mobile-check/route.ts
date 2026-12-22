@@ -22,6 +22,7 @@ import {
 import { senderTransport } from "@/lib/caring-contacts-server/contact-sender";
 import { isAccessObjectIdShape } from "@/lib/caring-contacts/access-audit";
 import { planId, type PlanId } from "@/lib/caring-contacts/ids";
+import { hasOpenOptOutFor, inboundReplyActorsForTeam } from "@/lib/caring-contacts/inbound-replies";
 import { MOBILE_CHECK_MESSAGE } from "@/lib/caring-contacts/mobile-check";
 import type { TransitionResult } from "@/lib/caring-contacts/model";
 import type { Actor } from "@/lib/caring-contacts/permissions";
@@ -52,6 +53,7 @@ const SEND_FAILED: TransitionResult<never> = { ok: false, reason: REPOSITORY_REF
 
 const IN_PROGRESS: TransitionResult<never> = { ok: false, reason: REPOSITORY_REFUSALS.mobileCheckInProgress };
 const OUTSIDE_HOURS: TransitionResult<never> = { ok: false, reason: REPOSITORY_REFUSALS.mobileCheckOutsideHours };
+const OPT_OUT_OPEN: TransitionResult<never> = { ok: false, reason: REPOSITORY_REFUSALS.mobileCheckOptOutOpen };
 const numbersBeingChecked = new Set<string>();
 
 /**
@@ -75,6 +77,11 @@ async function sendMobileCheck(
   const plan = await store.getPlan(input.planId, { actor });
   if (!plan || plan.plan.version !== input.expectedVersion || isTerminalPlan(plan.plan.state)) return record();
   if (serviceStopBlocksDispatch(await store.getServiceState({ actor }))) return record();
+
+  // After a STOP, no text of any kind goes until a person has followed it up.
+  // Read as the service, like the sender: a role that may not see replies would get an empty list.
+  const { reader } = inboundReplyActorsForTeam(plan.plan.teamId);
+  if (hasOpenOptOutFor(input.planId, await store.listOpenInboundReplies({ actor: reader }))) return OPT_OUT_OPEN;
 
   const episode = await store.getEpisode(input.planId, { actor });
   if (!episode) return { ok: false, reason: REPOSITORY_REFUSALS.notFound };

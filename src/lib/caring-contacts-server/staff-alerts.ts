@@ -265,7 +265,7 @@ export async function raiseServiceStopAlert(
 }
 
 /**
- * The automatic crisis-line reply to an incoming text may not have reached the person. Always
+ * The automatic crisis-line reply to an incoming text did not, or may not, reach the person. Always
  * delivered, once per occurrence, and names nobody. Never throws.
  */
 export async function raiseCrisisReplyUnconfirmedAlert(

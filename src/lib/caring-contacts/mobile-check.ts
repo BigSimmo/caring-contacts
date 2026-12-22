@@ -56,6 +56,8 @@ export const MOBILE_CHECK_REFUSALS = Object.freeze({
   inProgress: "mobile-check-in-progress",
   /** A real phone is only texted inside the approved sending hours. */
   outsideHours: "mobile-check-outside-hours",
+  /** The patient texted STOP and nobody has followed it up: no text goes, not even a test. */
+  optOutOpen: "mobile-check-opt-out-open",
   /** A contact-detail edit that changes nothing. */
   contactDetailUnchanged: "contact-detail-unchanged",
   patientMobileInvalid: "patient-mobile-invalid",
