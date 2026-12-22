@@ -106,6 +106,14 @@ describe("Telstra transport against a fake server", () => {
     });
   });
 
+  it("can sign in without sending, and reuses that token for the send", async () => {
+    const sms = transport();
+    expect(await sms.prepare?.()).toEqual({ ok: true });
+    expect(seen.map((request) => request.url)).toEqual(["/v2/oauth/token"]);
+    await sms.send(message);
+    expect(seen.map((request) => request.url)).toEqual(["/v2/oauth/token", "/messaging/v3/messages"]);
+  });
+
   it("asks for no delivery notification when there is no receipt address", async () => {
     await transport().send({ ...message, deliveryReceiptUrl: null });
     expect(JSON.parse(seen[1].body)).toEqual({ to: PHONE, from: "+61400000000", messageContent: TEXT });

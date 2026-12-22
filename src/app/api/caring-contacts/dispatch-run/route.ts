@@ -107,6 +107,7 @@ export async function POST(request: Request): Promise<Response> {
     transport: report.transport,
     serviceStopped: report.serviceStopped,
     carrierRateLimited: report.carrierRateLimited,
+    signInFailed: report.signInFailed,
     heartbeatRecorded: report.heartbeatRecorded,
     counts,
   });

@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   store: { current: null as unknown },
   sends: [] as { to: string; body: string; reference: string }[],
   sendOutcome: { current: "accepted" as "accepted" | "rejected" | "unknown" },
+  reachesRealPhones: { current: false },
+  held: { current: null as Promise<void> | null },
 }));
 
 vi.mock("next/headers", () => ({
@@ -34,9 +36,10 @@ vi.mock("@/lib/caring-contacts-server/contact-sender", async (importOriginal) =>
     senderTransport: () => ({
       transport: {
         kind: "simulated",
-        reachesRealPhones: false,
+        reachesRealPhones: mocks.reachesRealPhones.current,
         async send(message: { to: string; body: string; reference: string }) {
           mocks.sends.push({ to: message.to, body: message.body, reference: message.reference });
+          await mocks.held.current;
           const outcome = mocks.sendOutcome.current;
           return outcome === "accepted" ? { outcome, providerMessageId: null } : { outcome, reason: "test" };
         },
@@ -304,6 +307,37 @@ describe("POST /api/caring-contacts/plans/[planId]/mobile-check", () => {
     });
     expect(confirmed.status).toBe(200);
     expect((await planState(store)).mobileCheck.state).toBe("confirmed");
+  });
+
+  it("allows only one test text to a number at a time", async () => {
+    const { version } = await seed();
+    let release = () => {};
+    mocks.held.current = new Promise<void>((resolve) => (release = resolve));
+    const send = (key: string) => postMobileCheck({ action: "send", expectedVersion: version, idempotencyKey: key });
+    const first = send("MC-one");
+    await vi.waitFor(() => expect(mocks.sends).toHaveLength(1));
+    const second = await send("MC-two");
+    release();
+    mocks.held.current = null;
+    expect(second.status).toBe(422);
+    expect(await second.json()).toEqual({ refusal: "mobile-check-in-progress" });
+    expect((await first).status).toBe(200);
+    expect(mocks.sends).toHaveLength(1);
+  });
+
+  it("texts a real phone only inside sending hours", async () => {
+    const { version } = await seed();
+    mocks.reachesRealPhones.current = true;
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-08-30T15:00:00.000Z")); // 11 pm AWST
+    try {
+      const response = await postMobileCheck({ action: "send", expectedVersion: version, idempotencyKey: "MC-late" });
+      expect(await response.json()).toEqual({ refusal: "mobile-check-outside-hours" });
+      expect(mocks.sends).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      mocks.reachesRealPhones.current = false;
+    }
   });
 
   it("records nothing when the carrier does not take the message", async () => {

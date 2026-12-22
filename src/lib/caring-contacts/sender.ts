@@ -143,6 +143,8 @@ export type SenderRunReport = {
   serviceStopped: boolean;
   /** The carrier throttled a send, so this run stopped claiming contacts (see the file header). */
   carrierRateLimited: boolean;
+  /** The carrier could not be signed in to, so this run claimed nothing more. */
+  signInFailed: boolean;
   /** Whether this run's heartbeat was stored. False with no teams configured, or if the write failed. */
   heartbeatRecorded: boolean;
   outcomes: SenderContactOutcome[];
@@ -179,6 +181,7 @@ export async function runContactSender(input: RunContactSenderInput): Promise<Se
     transport: input.transport.kind,
     serviceStopped: false,
     carrierRateLimited: false,
+    signInFailed: false,
     heartbeatRecorded: false,
     outcomes: [],
   };
@@ -187,6 +190,9 @@ export async function runContactSender(input: RunContactSenderInput): Promise<Se
   if (input.teamIds.length === 0) return report;
 
   await runSenderPasses(input, report, now);
+  // A run that could not sign in sent nothing it should have: no heartbeat, so a lasting failure
+  // raises the stalled-sender alert.
+  if (report.signInFailed) return report;
 
   // Only reached when the run completed. The first configured team's dispatcher writes it: the
   // heartbeat is service-wide, and the store accepts it from the system dispatcher only.
@@ -217,6 +223,10 @@ async function runSenderPasses(input: RunContactSenderInput, report: SenderRunRe
     return;
   }
 
+  // Signed in before any message is chosen. A failure still lets the passes below record closed
+  // windows and missing receipts; it only stops claiming.
+  await signIn(input, report);
+
   for (const teamId of input.teamIds) {
     const { reader, dispatcher } = senderActorsForTeam(teamId);
     const pathways = new Map<PathwayVersionId, PathwayVersion | null>();
@@ -245,7 +255,15 @@ async function runSenderPasses(input: RunContactSenderInput, report: SenderRunRe
           if (report.carrierRateLimited) break;
           if (now.getTime() < stored.planned.sendAt.getTime() + dispatchDelayMs) continue;
           try {
-            await dispatchOne(input, record, stored, { reader, dispatcher, pathways, now, note, report });
+            // The clock is read again for every message: a run can outlast a sending window.
+            await dispatchOne(input, record, stored, {
+              reader,
+              dispatcher,
+              pathways,
+              now: input.clock.now(),
+              note,
+              report,
+            });
           } catch (error) {
             note(stored, "error", error instanceof Error ? error.name : "unknown-error");
           }
@@ -262,6 +280,21 @@ async function runSenderPasses(input: RunContactSenderInput, report: SenderRunRe
       }
     }
   }
+}
+
+/** False when nothing may be claimed because the carrier cannot be signed in to. */
+async function signIn(input: RunContactSenderInput, report: SenderRunReport): Promise<boolean> {
+  if (report.signInFailed) return false;
+  let result: { ok: true } | { ok: false; reason: string } | undefined;
+  try {
+    result = await input.transport.prepare?.();
+  } catch {
+    result = { ok: false, reason: "carrier-authentication-failed" };
+  }
+  if (result === undefined || result.ok) return true;
+  report.signInFailed = true;
+  if (result.reason === CARRIER_RATE_LIMITED_REASON) report.carrierRateLimited = true;
+  return false;
 }
 
 type DispatchContext = {
@@ -342,6 +375,10 @@ async function dispatchOne(
     syntheticFictionalContactsAcknowledged: !input.transport.reachesRealPhones,
   });
   if (!rendered.ok) return needsReview(rendered.issue.code);
+
+  // Again, so a token that expired during the run is renewed before the claim, not during the send.
+  if (!(await signIn(input, context.report))) return;
+  if (!isWithinApprovedSendWindow(input.clock.now())) return;
 
   // THE CLAIM. Everything above only read; this is the first write, and only its winner sends.
   const claimed = await input.store.startContactDispatch(

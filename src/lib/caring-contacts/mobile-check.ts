@@ -52,6 +52,10 @@ export const MOBILE_CHECK_REFUSALS = Object.freeze({
   notAwaiting: "mobile-check-not-awaiting",
   /** The test text could not be handed to the carrier; nothing was recorded. */
   sendFailed: "mobile-check-send-failed",
+  /** Another test text to this number is still being sent. */
+  inProgress: "mobile-check-in-progress",
+  /** A real phone is only texted inside the approved sending hours. */
+  outsideHours: "mobile-check-outside-hours",
   /** A contact-detail edit that changes nothing. */
   contactDetailUnchanged: "contact-detail-unchanged",
   patientMobileInvalid: "patient-mobile-invalid",

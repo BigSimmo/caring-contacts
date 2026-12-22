@@ -47,5 +47,10 @@ export interface MessageTransport {
   readonly kind: MessageTransportKind;
   /** True when this transport can reach a real phone. Governs the fictional-contact acknowledgement. */
   readonly reachesRealPhones: boolean;
+  /**
+   * Signs in to the carrier, if it needs that, without sending anything. A caller does this before
+   * choosing or claiming a message, so nothing slow sits between its last checks and `send`.
+   */
+  prepare?(): Promise<{ ok: true } | { ok: false; reason: string }>;
   send(message: OutboundTextMessage): Promise<TextMessageSendResult>;
 }

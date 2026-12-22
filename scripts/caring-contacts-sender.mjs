@@ -73,7 +73,7 @@ async function runOnce() {
       .map(([kind, count]) => `${kind}=${count}`)
       .join(" ");
     console.log(
-      `${stamp} transport=${payload.transport} ${payload.serviceStopped ? "SERVICE STOPPED: nothing sent" : counts || "nothing due"}`,
+      `${stamp} transport=${payload.transport} ${payload.serviceStopped ? "SERVICE STOPPED: nothing sent" : counts || "nothing due"}${payload.signInFailed ? " SIGN-IN FAILED: nothing claimed" : ""}`,
     );
     return true;
   } catch (error) {

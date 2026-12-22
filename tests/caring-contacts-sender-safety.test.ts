@@ -253,3 +253,40 @@ describe("a contact left part-way through sending", () => {
     expect(contactNeedsReview(stored, "cancelled", at(16))).toBe(true);
   });
 });
+
+describe("signing in and the sending window", () => {
+  it("claims nothing when the provider cannot be signed in to, and records no heartbeat", async () => {
+    const { h, week1 } = await dueWeek1();
+    const sends: string[] = [];
+    const report = await run(h, h.store, {
+      kind: "simulated",
+      reachesRealPhones: false,
+      prepare: async () => ({ ok: false, reason: "carrier-authentication-failed" }),
+      send: async (message) => {
+        sends.push(message.reference);
+        return { outcome: "rejected", reason: "carrier-authentication-failed" };
+      },
+    });
+    expect(sends).toEqual([]);
+    expect(report.signInFailed).toBe(true);
+    expect(report.heartbeatRecorded).toBe(false);
+    expect((await contactByLabel(h, h.plans.kai, "Week 1")).contact.state).toBe("scheduled");
+    expect((await contactByLabel(h, h.plans.kai, "Week 1")).contact.version).toBe(week1.contact.version);
+  });
+
+  it("re-reads the clock for every message: nothing goes once the window has closed mid-run", async () => {
+    const { h, week1 } = await dueWeek1();
+    const simulated = createSimulatedTransport();
+    await run(h, h.store, {
+      kind: "simulated",
+      reachesRealPhones: false,
+      send: async (message) => {
+        // The first send is slow: it is now that evening.
+        h.setNow(new Date(week1.planned.sendAt.getTime() + minutes(12 * 60)));
+        return simulated.send(message);
+      },
+    });
+    const week1Ids: string[] = [week1.contact.id, (await contactByLabel(h, h.plans.tui, "Week 1")).contact.id];
+    expect(simulated.records.filter((record) => week1Ids.includes(record.reference))).toHaveLength(1);
+  });
+});

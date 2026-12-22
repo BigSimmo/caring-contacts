@@ -873,6 +873,16 @@ export const PLAN_ACTION_SERVICE_REFUSALS: Readonly<Record<string, PlanActionRef
       because: `An answer can only be recorded for a test text that was sent and not yet answered, and the service found none waiting. ${NOTHING_RECORDED}`,
       changedBy: "Reading this screen again to see where the number check stands.",
     },
+    "mobile-check-in-progress": {
+      heading: "A test text to this number is already being sent",
+      because: `The service sends one test text to a number at a time. ${NOTHING_RECORDED}`,
+      changedBy: "Waiting a moment, then reading this screen again.",
+    },
+    "mobile-check-outside-hours": {
+      heading: "Test texts are only sent during sending hours",
+      because: `It is outside the approved sending hours, so the service did not text the patient. ${NOTHING_RECORDED}`,
+      changedBy: "Sending the test text during sending hours.",
+    },
     "mobile-check-send-failed": {
       heading: "The test text could not be sent",
       because: `The service tried to send the test text and the sending service did not take it, so the number check is unchanged. ${NOTHING_RECORDED}`,

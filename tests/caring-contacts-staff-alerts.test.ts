@@ -344,6 +344,7 @@ describe("which sender outcomes raise which alert", () => {
     startedAt: NOW,
     transport: "telstra",
     serviceStopped: false,
+    signInFailed: false,
     carrierRateLimited: false,
     heartbeatRecorded: true,
     outcomes,
