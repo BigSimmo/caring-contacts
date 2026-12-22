@@ -597,6 +597,10 @@ export class PostgresCaringContactsRepository implements CaringContactRepository
   claimInboundAutoReply(input: { senderKey: string; windowMs: number }): Promise<boolean> {
     return this.inboundRepliesStore.claimInboundAutoReply(input);
   }
+
+  releaseInboundAutoReply(input: { senderKey: string }): Promise<void> {
+    return this.inboundRepliesStore.releaseInboundAutoReply(input);
+  }
 }
 
 export function createPostgresRepository(

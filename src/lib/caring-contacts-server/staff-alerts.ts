@@ -250,6 +250,38 @@ export async function raiseServiceStopAlert(
   }
 }
 
+/**
+ * The automatic crisis-line reply to an incoming text may not have reached the person. Always
+ * delivered, once per occurrence, and names nobody. Never throws.
+ */
+export async function raiseCrisisReplyUnconfirmedAlert(
+  store: CaringContactRepository,
+  options: RaiseOptions = {},
+): Promise<StaffAlertDeliveryReport[]> {
+  const env = options.env ?? process.env;
+  try {
+    const delivery = deliveryOrNull(env);
+    if (!delivery) return [];
+    const clock = options.clock ?? systemClock();
+    const scope = `crisis-reply:${clock.now().toISOString()}`;
+    return await deliverStaffAlerts({
+      store,
+      delivery,
+      clock,
+      cooldownMs: staffAlertCooldownMs(env),
+      alerts: [staffAlert({ alertClass: "exceptionBacklog", count: 1, reason: "crisis-reply-unconfirmed" })],
+      serviceTeamId: serviceAlertTeamId(env),
+      scopeOf: () => scope,
+      log: alertLog,
+    });
+  } catch (error) {
+    logger.warn("Caring Contacts crisis-reply alert failed", {
+      errorName: error instanceof Error ? error.name : "unknown-error",
+    });
+    return [];
+  }
+}
+
 export type SenderCheck = SenderHealth | { status: "unknown"; reason: null };
 
 /**

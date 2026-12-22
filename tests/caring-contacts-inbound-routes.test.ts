@@ -21,7 +21,9 @@ vi.mock("next/headers", () => ({
 
 import { POST as followUpPost } from "@/app/api/caring-contacts/inbound-replies/[replyId]/route";
 import { POST as inboundPost } from "@/app/api/caring-contacts/inbound/webhook/route";
-import { resetSenderTransportForTests } from "@/lib/caring-contacts-server/contact-sender";
+import * as contactSender from "@/lib/caring-contacts-server/contact-sender";
+import { resetSenderTransportForTests, senderTransport } from "@/lib/caring-contacts-server/contact-sender";
+import { clearSimulatedStaffAlertOutbox, simulatedStaffAlertOutbox } from "@/lib/caring-contacts/alerts/delivery";
 import { createDemoWorkspaceStore } from "@/lib/caring-contacts-server/demo-seed";
 import { INBOUND_WEBHOOK_SECRET_HEADER } from "@/lib/caring-contacts-server/inbound-webhook";
 import { CARING_CONTACTS_ROLE_COOKIE, demoActorForRole } from "@/lib/caring-contacts-server/session";
@@ -164,6 +166,19 @@ describe("POST /api/caring-contacts/inbound/webhook", () => {
       });
     expect(autoReplies).toEqual(["sent", "rateLimited"]);
     expect(await store.listOpenInboundReplies({ actor: coordinator })).toHaveLength(4);
+  });
+
+  it("flags staff, with nobody opted in, when the crisis reply may not have left", async () => {
+    clearSimulatedStaffAlertOutbox();
+    vi.stubEnv("CARING_CONTACTS_INBOUND_WEBHOOK_SECRET", SECRET);
+    const resolved = senderTransport();
+    vi.spyOn(contactSender, "senderTransport").mockReturnValue({
+      ...resolved,
+      transport: { ...resolved.transport, send: async () => ({ outcome: "unknown", reason: "carrier-timeout" }) },
+    });
+    expect((await inboundPost(inbound({ from: "0412 345 678", body: "hello" }))).status).toBe(200);
+    expect(simulatedStaffAlertOutbox()).toMatchObject([{ reason: "crisis-reply-unconfirmed", teamId: null }]);
+    expect(JSON.stringify(simulatedStaffAlertOutbox())).not.toMatch(/412|hello/);
   });
 
   it("answers an unknown number and stores nothing about it", async () => {

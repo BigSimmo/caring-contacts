@@ -1238,6 +1238,9 @@ export interface CaringContactRepository {
    * any patient. It is not blocked by the service safety stop.
    */
   claimInboundAutoReply(input: { senderKey: string; windowMs: number }): Promise<boolean>;
+
+  /** Gives a claim back after the carrier clearly refused the reply, so the next message is answered. */
+  releaseInboundAutoReply(input: { senderKey: string }): Promise<void>;
 }
 
 // --- Staff alerts and sender heartbeat (feature: staff alert delivery) --------------------------

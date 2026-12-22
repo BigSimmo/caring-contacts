@@ -27,6 +27,7 @@
 // loop guard stops a second automatic reply.
 import { authoriseInboundWebhookRequest } from "@/lib/caring-contacts-server/inbound-webhook";
 import { senderTeamIds, senderTransport } from "@/lib/caring-contacts-server/contact-sender";
+import { raiseCrisisReplyUnconfirmedAlert } from "@/lib/caring-contacts-server/staff-alerts";
 import { caringContactsStore } from "@/lib/caring-contacts-server/store";
 import { isCaringContactsWorkspaceEnabled } from "@/lib/caring-contacts-server/workspace-gate";
 import { inboundSenderKey } from "@/lib/caring-contacts/inbound-replies";
@@ -101,8 +102,9 @@ export async function POST(request: Request): Promise<Response> {
     });
   }
 
+  const store = await caringContactsStore();
   const report = await receiveInboundTextMessage({
-    store: await caringContactsStore(),
+    store,
     transport,
     teamIds: senderTeamIds(),
     message: { ...message, from },
@@ -117,6 +119,7 @@ export async function POST(request: Request): Promise<Response> {
     autoReply: report.autoReply,
     ...(report.autoReplyReason ? { autoReplyReason: report.autoReplyReason } : {}),
   });
+  if (report.autoReply === "unconfirmed") await raiseCrisisReplyUnconfirmedAlert(store);
   if (report.recordingFailed) return json({ result: "retry" }, 503);
   return json({ result: "received" }, 200);
 }

@@ -1980,6 +1980,12 @@ export function createInMemoryRepository(clock: Clock, options: RepositoryOption
         return true;
       });
     },
+
+    async releaseInboundAutoReply(input: { senderKey: string }) {
+      await serialise(async () => {
+        autoReplyClaims.delete(input.senderKey);
+      });
+    },
   };
 }
 

@@ -445,6 +445,52 @@ describe("receiveInboundTextMessage", () => {
     expect(none).toMatchObject({ recorded: 2, autoReply: "notSent", autoReplyReason: "transport-unavailable" });
   });
 
+  it("gives the 24-hour slot back when the provider clearly rejects the automatic reply", async () => {
+    const store = createInMemoryRepository(fixedClock("2026-09-26T02:00:00.000Z"));
+    let reject = true;
+    const { transport, sent } = recordingTransport({
+      async send(message) {
+        if (reject) return { outcome: "rejected", reason: "carrier-refused-400" };
+        sent.push(message);
+        return { outcome: "accepted", providerMessageId: null };
+      },
+    });
+    const receive = () =>
+      receiveInboundTextMessage({
+        store,
+        transport,
+        teamIds: [TEAM],
+        message: { from: "+61400000001", text: "hello", carrierMessageId: null },
+        senderKey: inboundSenderKey("+61400000001", SECRET),
+      });
+    expect(await receive()).toMatchObject({ autoReply: "notSent", autoReplyReason: "carrier-refused-400" });
+    reject = false;
+    expect(await receive()).toMatchObject({ autoReply: "sent" });
+    expect(sent).toHaveLength(1);
+  });
+
+  it.each([
+    ["an ambiguous answer", async () => ({ outcome: "unknown" as const, reason: "carrier-timeout" })],
+    [
+      "a thrown error",
+      async () => {
+        throw new Error("socket");
+      },
+    ],
+  ])("keeps the slot and reports the reply unconfirmed after %s", async (_name, send) => {
+    const store = createInMemoryRepository(fixedClock("2026-09-26T02:00:00.000Z"));
+    const receive = () =>
+      receiveInboundTextMessage({
+        store,
+        transport: recordingTransport({ send }).transport,
+        teamIds: [TEAM],
+        message: { from: "+61400000001", text: "hello", carrierMessageId: null },
+        senderKey: inboundSenderKey("+61400000001", SECRET),
+      });
+    expect(await receive()).toMatchObject({ autoReply: "unconfirmed" });
+    expect(await receive()).toMatchObject({ autoReply: "rateLimited" });
+  });
+
   it("asks for a retry only when a store write THREW", async () => {
     const { store } = await storeWithPlans();
     const { DEMO_TEAM_ID } = await import("@/lib/caring-contacts-server/session");
