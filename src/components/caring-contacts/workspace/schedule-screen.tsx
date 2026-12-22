@@ -18,7 +18,7 @@ import type {
 
 import { AutomatedState } from "./automated-state";
 import { ContactTimeAdjustment } from "./contact-time-adjustment";
-import { CONTACT_STATE_LABELS, MESSAGE_TYPE_LABELS } from "./contact-vocabulary";
+import { MESSAGE_TYPE_LABELS, contactStateLabel } from "./contact-vocabulary";
 import { ListEmptyState } from "./list-empty-state";
 import { WorkspaceOverlayTrigger } from "./overlays/overlay-trigger";
 import { workspacePanelPadded } from "./surfaces";
@@ -327,11 +327,16 @@ function deliveryExceptionExplanation(state: ContactState): { because: string; c
           "The message left and no transport receipt ever came back for it, so what became of it is not known. That is different from being told it failed: nothing was reported either way.",
         changedBy: notTriedAgain,
       };
+    case "processing":
+      // Only reached once it has been "being sent" too long (`isStuckSending`).
+      return {
+        because: "Sending of this message started and no outcome was recorded, so it is not known whether it left.",
+        changedBy: notTriedAgain,
+      };
     // Not a provider outcome, or not an exception at all. `missed` is stated by
     // `notSendingExplanation`; the rest are routine states that need no statement here.
     case "missed":
     case "scheduled":
-    case "processing":
     case "sent":
     case "delivered":
     case "suppressed":
@@ -984,7 +989,7 @@ function ContactRow({ entry, acting }: { entry: ScheduleEntry; acting: ScheduleA
       </p>
       <p className="text-sm leading-6 text-[color:var(--text-muted)]">
         <span className="font-medium text-[color:var(--text)]">State: </span>
-        {CONTACT_STATE_LABELS[entry.state]}
+        {contactStateLabel(entry.state, entry.needsReview)}
       </p>
       {held === null ? null : (
         <p className="text-sm leading-6 text-[color:var(--text-muted)]">
@@ -1007,7 +1012,7 @@ function ContactRow({ entry, acting }: { entry: ScheduleEntry; acting: ScheduleA
       {deliveryException === null ? null : (
         <div className="mt-3 min-w-0">
           <AutomatedState
-            state={CONTACT_STATE_LABELS[entry.state]}
+            state={contactStateLabel(entry.state, entry.needsReview)}
             because={deliveryException.because}
             changedBy={deliveryException.changedBy}
           />

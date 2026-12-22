@@ -114,13 +114,30 @@ export function isOverdueUnsent(stored: StoredContact, planState: PlanRecord["pl
   return stored.planned.sendAt.getTime() + OVERDUE_REVIEW_GRACE_MINUTES * 60_000 < asAt.getTime();
 }
 
+/** How long a contact may be part-way through sending before a person must check what happened. */
+export const STUCK_SENDING_AFTER_MINUTES = 15;
+
+/**
+ * Whether a contact has been "being sent" for too long to believe -- a crash, or an outcome that was
+ * never recorded. Whether it left is not known, so a person checks; it is never sent again. Judged
+ * from the send time, which a claim never precedes.
+ */
+export function isStuckSending(stored: StoredContact, asAt?: Date): boolean {
+  if (asAt === undefined || stored.contact.state !== "processing") return false;
+  return stored.planned.sendAt.getTime() + STUCK_SENDING_AFTER_MINUTES * 60_000 < asAt.getTime();
+}
+
 /** The one "needs review" answer Today, Team and Schedule share: a review state, or overdue and unsent. */
 export function contactNeedsReview(
   stored: StoredContact,
   planState: PlanRecord["plan"]["state"],
   asAt?: Date,
 ): boolean {
-  return needsOperationalReview(stored.contact.state) || isOverdueUnsent(stored, planState, asAt);
+  return (
+    needsOperationalReview(stored.contact.state) ||
+    isOverdueUnsent(stored, planState, asAt) ||
+    isStuckSending(stored, asAt)
+  );
 }
 
 /**
@@ -302,6 +319,7 @@ function entryFor(record: PlanRecord, stored: StoredContact, asAt?: Date): Sched
   const sendability = contactSendability(stored.contact.state);
   const planHold = planSendingHold(record.plan.state);
   const overdue = isOverdueUnsent(stored, record.plan.state, asAt);
+  const stuck = isStuckSending(stored, asAt);
   return {
     planId: record.plan.id,
     patientId: record.patientId,
@@ -316,9 +334,9 @@ function entryFor(record: PlanRecord, stored: StoredContact, asAt?: Date): Sched
     sendability,
     planHold,
     // An overdue contact is not "due to send" -- it missed its time and is listed for review instead.
-    isDue: sendability === "stillToSend" && planHold === null && !overdue,
+    isDue: sendability === "stillToSend" && planHold === null && !overdue && !stuck,
     notSendingReason: notSendingReasonFor(stored),
-    needsReview: needsOperationalReview(stored.contact.state) || overdue,
+    needsReview: needsOperationalReview(stored.contact.state) || overdue || stuck,
   };
 }
 

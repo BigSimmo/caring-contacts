@@ -22,7 +22,7 @@ import type { ServiceState } from "@/lib/caring-contacts/service-state";
 import type { TeamWorkloadView } from "@/lib/caring-contacts/team-workload";
 import type { InboundReplyRecord } from "@/lib/caring-contacts/inbound-replies";
 
-import { CONTACT_STATE_LABELS, MESSAGE_TYPE_LABELS } from "./contact-vocabulary";
+import { MESSAGE_TYPE_LABELS, contactStateLabel } from "./contact-vocabulary";
 import { RepliesToCheck } from "./inbound-replies";
 import { ListEmptyState } from "./list-empty-state";
 import { workspacePanel, workspacePanelPadded } from "./surfaces";
@@ -260,7 +260,11 @@ export function TodayDashboard({
                 <ActionQueueRow
                   key={entry.contactId}
                   entry={entry}
-                  badge={{ tone: "warning", icon: AlertCircle, text: CONTACT_STATE_LABELS[entry.state] }}
+                  badge={{
+                    tone: "warning",
+                    icon: AlertCircle,
+                    text: contactStateLabel(entry.state, entry.needsReview),
+                  }}
                   linkLabel="Review patient"
                 />
               ))}

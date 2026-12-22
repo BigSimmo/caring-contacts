@@ -16,7 +16,8 @@ import {
   type PlanId,
 } from "@/lib/caring-contacts/ids";
 import type { CaringContactRepository, StoredContact } from "@/lib/caring-contacts/repository";
-import { runContactSender } from "@/lib/caring-contacts/sender";
+import { contactNeedsReview } from "@/lib/caring-contacts/schedule-view";
+import { runContactSender, senderActorsForTeam } from "@/lib/caring-contacts/sender";
 import { createSimulatedTransport } from "@/lib/caring-contacts/transport/simulated";
 import type { MessageTransport } from "@/lib/caring-contacts/transport/types";
 
@@ -215,5 +216,40 @@ describe("flags re-checked immediately before the provider call", () => {
     };
     await run(h, h.store, transport);
     expect((await contactByLabel(h, h.plans.kai, "Week 1")).contact.state).toBe("delivered");
+  });
+});
+
+describe("a contact left part-way through sending", () => {
+  async function stranded() {
+    const { h, week1 } = await dueWeek1();
+    const claim = await h.store.startContactDispatch(
+      { planId: h.plans.kai, contactId: week1.contact.id, expectedContactVersion: week1.contact.version },
+      { actor: senderActorsForTeam(DEMO_TEAM_ID).dispatcher, idempotencyKey: key("claim") },
+    );
+    expect(claim.ok).toBe(true);
+    return { h, week1, claimedAt: h.clock.now() };
+  }
+
+  it("is left alone for 15 minutes, then reported for checking and never re-sent", async () => {
+    const { h, week1, claimedAt } = await stranded();
+    const transport = createSimulatedTransport();
+    const mine = (report: { outcomes: { contactId: string; outcome: string }[] }) =>
+      report.outcomes.filter((o) => o.contactId === week1.contact.id).map((o) => o.outcome);
+
+    h.setNow(new Date(claimedAt.getTime() + minutes(14)));
+    expect(mine(await run(h, h.store, transport))).toEqual([]);
+    h.setNow(new Date(claimedAt.getTime() + minutes(16)));
+    expect(mine(await run(h, h.store, transport))).toEqual(["outcomeNeedsChecking"]);
+    expect(transport.records.map((record) => record.reference)).not.toContain(week1.contact.id);
+    expect((await contactByLabel(h, h.plans.kai, "Week 1")).contact.state).toBe("processing");
+  });
+
+  it("is on the screens' review list once 15 minutes past its send time", async () => {
+    const { h, week1 } = await stranded();
+    const stored = await contactByLabel(h, h.plans.kai, "Week 1");
+    const at = (n: number) => new Date(week1.planned.sendAt.getTime() + minutes(n));
+    expect(contactNeedsReview(stored, "active", at(14))).toBe(false);
+    expect(contactNeedsReview(stored, "active", at(16))).toBe(true);
+    expect(contactNeedsReview(stored, "cancelled", at(16))).toBe(true);
   });
 });

@@ -68,6 +68,7 @@ import type { ProviderStatus } from "./model";
 import type { Actor, SystemActor } from "./permissions";
 import type { CaringContactRepository, PlanRecord, StoredContact, WriteContext } from "./repository";
 import { calculateRetryDelayMs } from "./retry-queue";
+import { STUCK_SENDING_AFTER_MINUTES } from "./schedule-view";
 import { isWithinApprovedSendWindow } from "./schedule";
 import { DEFAULT_CONTACT_RETRY_POLICY, type ContactRetryPolicy } from "./service-rules";
 import { serviceStopBlocksDispatch } from "./service-state";
@@ -121,6 +122,8 @@ export type SenderOutcomeKind =
   | "sentButNotRecorded"
   /** No delivery receipt within the timeout: recorded status unavailable. */
   | "receiptTimedOut"
+  /** Still "being sent" after 15 minutes (a crash, a lost write): a person checks. Never re-sent. */
+  | "outcomeNeedsChecking"
   /** An unexpected error; the contact is left as it was or as far as it got. */
   | "error";
 
@@ -205,6 +208,9 @@ async function runSenderPasses(input: RunContactSenderInput, report: SenderRunRe
 
   // The stop is service-wide and readable by any actor. Checked once up front so a stopped service
   // makes no writes at all; the store refuses a dispatch write during a stop as well.
+  // First, and even while stopped: it only reads, and nobody else would say a send was interrupted.
+  for (const teamId of input.teamIds) await reportStuckSends(input, report, teamId, now);
+
   const firstReader = senderActorsForTeam(input.teamIds[0]).reader;
   if (serviceStopBlocksDispatch(await input.store.getServiceState({ actor: firstReader }))) {
     report.serviceStopped = true;
@@ -422,6 +428,46 @@ async function reasonNotToSend(
     return null;
   } catch {
     return { reason: "pre-send-check-failed" };
+  }
+}
+
+async function reportStuckSends(
+  input: RunContactSenderInput,
+  report: SenderRunReport,
+  teamId: TeamId,
+  now: Date,
+): Promise<void> {
+  const { reader } = senderActorsForTeam(teamId);
+  try {
+    const startedBefore = new Date(now.getTime() - STUCK_SENDING_AFTER_MINUTES * 60_000);
+    const dispatches = await input.store.listDispatches(
+      { fromIso: new Date(0).toISOString(), toIso: startedBefore.toISOString() },
+      { actor: reader },
+    );
+    const unreported = dispatches.filter((dispatch) => dispatch.reportedStatus === null);
+    for (const planId of new Set(unreported.map((dispatch) => dispatch.planId))) {
+      for (const stored of await input.store.listContacts(planId, { actor: reader })) {
+        if (stored.contact.state !== "processing") continue;
+        if (!unreported.some((dispatch) => dispatch.contactId === stored.contact.id)) continue;
+        report.outcomes.push({
+          teamId,
+          planId,
+          contactId: stored.contact.id,
+          sequence: stored.planned.sequence,
+          outcome: "outcomeNeedsChecking",
+        });
+      }
+    }
+  } catch (error) {
+    // Never stops the run: the messages due now still have to go.
+    report.outcomes.push({
+      teamId,
+      planId: "" as PlanId,
+      contactId: "" as ContactId,
+      sequence: 0,
+      outcome: "error",
+      reason: error instanceof Error ? error.name : "unknown-error",
+    });
   }
 }
 

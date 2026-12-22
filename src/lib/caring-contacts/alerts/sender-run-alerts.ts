@@ -19,6 +19,7 @@
 //     * sentStatusUnknown      the carrier's answer was ambiguous          (outcome-needs-checking)
 //     * sentButNotRecorded     sent, but the store refused to record it    (outcome-needs-checking)
 //     * receiptTimedOut        no delivery report within the timeout       (outcome-needs-checking)
+//     * outcomeNeedsChecking   still "being sent" after 15 minutes          (outcome-needs-checking)
 //     * error                  an unexpected fault, contact left mid-way   (outcome-needs-checking)
 //
 //   not alerted:
@@ -49,6 +50,7 @@ const OUTCOME_ALERTS: Partial<Record<SenderOutcomeKind, { alertClass: AlertClass
   sentStatusUnknown: { alertClass: "exceptionBacklog", reason: "outcome-needs-checking" },
   sentButNotRecorded: { alertClass: "exceptionBacklog", reason: "outcome-needs-checking" },
   receiptTimedOut: { alertClass: "exceptionBacklog", reason: "outcome-needs-checking" },
+  outcomeNeedsChecking: { alertClass: "exceptionBacklog", reason: "outcome-needs-checking" },
   error: { alertClass: "exceptionBacklog", reason: "outcome-needs-checking" },
 };
 
