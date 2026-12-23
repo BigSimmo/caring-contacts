@@ -2,13 +2,18 @@ name: Caring Contacts hold
 
 # Fails while a pull request carries the `hold` label (Q373), so a held PR cannot merge even
 # with auto-merge armed. Auto-merge itself is left alone. It blocks only
-# once "Caring Contacts hold" is a required status check. pull_request_target runs in the base
-# repository's context, so this workflow never checks out or runs pull-request code: it reads
-# labels from the event or the GitHub API. merge_group is dormant: no merge queue is in use and PRs
+# once "Caring Contacts hold" is a required status check. Uses `pull_request` (not
+# `pull_request_target`) because GitHub blocks `pull_request_target` by default on public
+# repositories unless an Actions policy explicitly allows it; this workflow needs no secrets
+# and never checks out or runs pull-request code (it reads labels from the event payload or
+# the GitHub API). Trade-off: under `pull_request`, a PR branch could edit this workflow file
+# in its own diff; if this check is later made required and needs base-branch tamper resistance,
+# restore `pull_request_target` alongside a scoped repository Actions policy allowing it only
+# for `.github/workflows/pr-hold.yml`. merge_group is dormant: no merge queue is in use and PRs
 # merge directly once required checks pass (D-107). If a queue is turned on, it re-checks the queued
 # PR's labels.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
     branches: [main]
   merge_group:
@@ -28,7 +33,7 @@ jobs:
     timeout-minutes: 2
     steps:
       - name: Block while labelled hold
-        if: ${{ github.event_name == 'pull_request_target' }}
+        if: ${{ github.event_name == 'pull_request' }}
         env:
           HELD: ${{ contains(github.event.pull_request.labels.*.name, 'hold') }}
         run: |
