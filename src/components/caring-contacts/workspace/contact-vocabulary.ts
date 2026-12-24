@@ -46,3 +46,8 @@ export const CONTACT_STATE_LABELS: Readonly<Record<ContactState, string>> = Obje
   suppressed: "Suppressed",
   cancelled: "Cancelled",
 });
+
+/** A contact's state in plain words, saying so when "being sent" has gone on too long to believe. */
+export function contactStateLabel(state: ContactState, needsReview: boolean): string {
+  return state === "processing" && needsReview ? "Outcome needs checking" : CONTACT_STATE_LABELS[state];
+}

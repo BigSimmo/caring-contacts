@@ -11,6 +11,7 @@ vi.mock("@/lib/caring-contacts-server/store", () => ({
 
 import { POST as receiptPost } from "@/app/api/caring-contacts/delivery/webhook/route";
 import { POST as runPost } from "@/app/api/caring-contacts/dispatch-run/route";
+import * as contactSender from "@/lib/caring-contacts-server/contact-sender";
 import { activationWordingRefusal, resetSenderTransportForTests } from "@/lib/caring-contacts-server/contact-sender";
 import {
   createDemoWorkspaceStore,
@@ -95,6 +96,48 @@ describe("POST /api/caring-contacts/dispatch-run", () => {
     const response = await runPost(runRequest({ secret: SENDER_SECRET }));
     expect(response.status).toBe(503);
     expect(await response.json()).toMatchObject({ error: "RealSendingNeedsLiveModeError" });
+  });
+
+  it("refuses to run real sending while staff alerts are only pretend", async () => {
+    vi.stubEnv("CARING_CONTACTS_SENDER_SECRET", SENDER_SECRET);
+    const sends: unknown[] = [];
+    const spy = vi.spyOn(contactSender, "senderTransport").mockReturnValue({
+      transport: {
+        kind: "telstra",
+        reachesRealPhones: true,
+        send: async (message) => {
+          sends.push(message);
+          return { outcome: "accepted", providerMessageId: null };
+        },
+      },
+      deliveryReceipts: null,
+    });
+    const response = await runPost(runRequest({ secret: SENDER_SECRET }));
+    spy.mockRestore();
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ refusal: "alerts-not-real" });
+    expect(sends).toEqual([]);
+  });
+
+  it("refuses to run real sending while staff alerts are only pretend", async () => {
+    vi.stubEnv("CARING_CONTACTS_SENDER_SECRET", SENDER_SECRET);
+    const sends: unknown[] = [];
+    const spy = vi.spyOn(contactSender, "senderTransport").mockReturnValue({
+      transport: {
+        kind: "telstra",
+        reachesRealPhones: true,
+        send: async (message) => {
+          sends.push(message);
+          return { outcome: "accepted", providerMessageId: null };
+        },
+      },
+      deliveryReceipts: null,
+    });
+    const response = await runPost(runRequest({ secret: SENDER_SECRET }));
+    spy.mockRestore();
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ refusal: "alerts-not-real" });
+    expect(sends).toEqual([]);
   });
 
   it("sends a staff connection test through the configured transport without recording or echoing the number", async () => {

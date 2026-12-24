@@ -15,7 +15,8 @@
 //     holding up this answer.
 //   * alerts -- how staff alerts leave the app: "simulated", "webhook", or "misconfigured" when
 //     the alert settings are refused. Misconfigured answers 503 in every mode: somebody asked for
-//     alerts to go somewhere and they cannot.
+//     alerts to go somewhere and they cannot. Real sending with "simulated" alerts also answers
+//     503 (`realSending`): nobody would be told of a failure.
 //
 // Every field is a fixed word. Nothing here names a patient, a number, a team or an address.
 import { Pool } from "pg";
@@ -27,6 +28,7 @@ import {
   alertDeliveryStatus,
   checkSender,
   raiseSenderStalledAlert,
+  realSendingLacksRealAlerts,
   senderMonitoringRequired,
   type SenderCheck,
 } from "@/lib/caring-contacts-server/staff-alerts";
@@ -104,9 +106,17 @@ export async function GET() {
   }
   const alerts = alertDeliveryStatus();
 
-  const ok = sender.status !== "stalled" && sender.status !== "unknown" && alerts !== "misconfigured";
+  const pretendAlerts = realSendingLacksRealAlerts();
+
+  const ok = sender.status !== "stalled" && sender.status !== "unknown" && alerts !== "misconfigured" && !pretendAlerts;
   return NextResponse.json(
-    { ...probe, ok, sender: SENDER_WORD[sender.status], alerts },
+    {
+      ...probe,
+      ok,
+      sender: SENDER_WORD[sender.status],
+      alerts,
+      ...(pretendAlerts ? { realSending: "refused-alerts-not-real" } : {}),
+    },
     { status: ok ? 200 : 503, headers: { "Cache-Control": "no-store" } },
   );
 }

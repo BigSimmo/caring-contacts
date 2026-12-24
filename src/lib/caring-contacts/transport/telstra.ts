@@ -207,6 +207,10 @@ export function createTelstraTransport(
   return {
     kind: "telstra",
     reachesRealPhones: true,
+    async prepare() {
+      const signedIn = await accessToken();
+      return "failure" in signedIn ? { ok: false, reason: signedIn.failure } : { ok: true };
+    },
     async send(message: OutboundTextMessage): Promise<TextMessageSendResult> {
       const signedIn = await accessToken();
       // No token means no message request was ever made, so nothing can have reached the patient.

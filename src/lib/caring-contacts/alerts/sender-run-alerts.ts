@@ -10,18 +10,22 @@
 //   it (no automatic re-sends, by design). A person needs to decide whether to phone instead.
 //     * notSentCarrierRefused  the carrier definitely refused it          (messages-not-sent)
 //     * needsReview            nothing sendable could be produced         (messages-not-sent)
+//     * stoppedBeforeSend      stopped or paused just before the send       (messages-not-sent)
 //     * missedWindowClosed     the approved window closed before it went  (sending-window-missed)
 //       -- the outcome a sender outage produces, which is exactly what the owner asked to hear about.
 //
 //   exceptionBacklog -- something may or may not have reached the person, or the record is not
 //   right, and a person must check before anything else is done. Never re-sent automatically.
+//     * heldForOptOut          an unanswered STOP is holding the plan        (opt-out-not-followed-up)
 //     * sentStatusUnknown      the carrier's answer was ambiguous          (outcome-needs-checking)
 //     * sentButNotRecorded     sent, but the store refused to record it    (outcome-needs-checking)
 //     * receiptTimedOut        no delivery report within the timeout       (outcome-needs-checking)
+//     * outcomeNeedsChecking   still "being sent" after 15 minutes          (outcome-needs-checking)
 //     * error                  an unexpected fault, contact left mid-way   (outcome-needs-checking)
 //
 //   not alerted:
 //     * sent                   it worked;
+//     * cancelledBeforeSend    the plan ended first; nothing should go;
 //     * notClaimed             another run took it, or the store refused the claim before anything
 //                              was sent -- that contact is still someone else's or still scheduled.
 //
@@ -41,11 +45,14 @@ import { staffAlert, type StaffAlert, type StaffAlertReason } from "./staff-aler
 
 const OUTCOME_ALERTS: Partial<Record<SenderOutcomeKind, { alertClass: AlertClass; reason: StaffAlertReason }>> = {
   notSentCarrierRefused: { alertClass: "permanentDeliveryFailure", reason: "messages-not-sent" },
+  stoppedBeforeSend: { alertClass: "permanentDeliveryFailure", reason: "messages-not-sent" },
+  heldForOptOut: { alertClass: "exceptionBacklog", reason: "opt-out-not-followed-up" },
   needsReview: { alertClass: "permanentDeliveryFailure", reason: "messages-not-sent" },
   missedWindowClosed: { alertClass: "permanentDeliveryFailure", reason: "sending-window-missed" },
   sentStatusUnknown: { alertClass: "exceptionBacklog", reason: "outcome-needs-checking" },
   sentButNotRecorded: { alertClass: "exceptionBacklog", reason: "outcome-needs-checking" },
   receiptTimedOut: { alertClass: "exceptionBacklog", reason: "outcome-needs-checking" },
+  outcomeNeedsChecking: { alertClass: "exceptionBacklog", reason: "outcome-needs-checking" },
   error: { alertClass: "exceptionBacklog", reason: "outcome-needs-checking" },
 };
 

@@ -255,6 +255,14 @@ export class InboundRepliesStore {
       return claimed.rows.length === 1;
     });
   }
+
+  async releaseInboundAutoReply(input: { senderKey: string }): Promise<void> {
+    await this.ctx.inTransaction(AUTO_REPLY_LIMIT_SCOPE, null, async (connection) => {
+      await connection.query("delete from caring_contacts.inbound_auto_reply_limits where sender_key = $1", [
+        input.senderKey,
+      ]);
+    });
+  }
 }
 
 export function createInboundRepliesStore(ctx: RepositoryContext): InboundRepliesStore {

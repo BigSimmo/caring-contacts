@@ -146,6 +146,20 @@ export function alertDeliveryStatus(env: Env = process.env): AlertDeliveryStatus
   }
 }
 
+/**
+ * Real text messages with pretend alerts: nobody would hear that sending had failed. True also when
+ * the transport setting cannot be read, which fails closed.
+ */
+export function realSendingLacksRealAlerts(env: Env = process.env): boolean {
+  let simulatedSms = false;
+  try {
+    simulatedSms = configuredTransportKind(env) === "simulated";
+  } catch {
+    // Unreadable: treated as real.
+  }
+  return !simulatedSms && alertDeliveryStatus(env) !== "webhook";
+}
+
 type RaiseOptions = { env?: Env; clock?: Clock };
 
 /** Raises the alerts one sender run calls for. Never throws. */
@@ -244,6 +258,38 @@ export async function raiseServiceStopAlert(
     });
   } catch (error) {
     logger.warn("Caring Contacts safety-stop alert failed", {
+      errorName: error instanceof Error ? error.name : "unknown-error",
+    });
+    return [];
+  }
+}
+
+/**
+ * The automatic crisis-line reply to an incoming text did not, or may not, reach the person. Always
+ * delivered, once per occurrence, and names nobody. Never throws.
+ */
+export async function raiseCrisisReplyUnconfirmedAlert(
+  store: CaringContactRepository,
+  options: RaiseOptions = {},
+): Promise<StaffAlertDeliveryReport[]> {
+  const env = options.env ?? process.env;
+  try {
+    const delivery = deliveryOrNull(env);
+    if (!delivery) return [];
+    const clock = options.clock ?? systemClock();
+    const scope = `crisis-reply:${clock.now().toISOString()}`;
+    return await deliverStaffAlerts({
+      store,
+      delivery,
+      clock,
+      cooldownMs: staffAlertCooldownMs(env),
+      alerts: [staffAlert({ alertClass: "exceptionBacklog", count: 1, reason: "crisis-reply-unconfirmed" })],
+      serviceTeamId: serviceAlertTeamId(env),
+      scopeOf: () => scope,
+      log: alertLog,
+    });
+  } catch (error) {
+    logger.warn("Caring Contacts crisis-reply alert failed", {
       errorName: error instanceof Error ? error.name : "unknown-error",
     });
     return [];

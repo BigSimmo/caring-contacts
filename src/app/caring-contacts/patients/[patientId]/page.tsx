@@ -18,6 +18,7 @@ import {
   resolveCaringContactsActor,
 } from "@/lib/caring-contacts-server/session";
 import { caringContactsStore } from "@/lib/caring-contacts-server/store";
+import { systemClock } from "@/lib/caring-contacts/clock";
 import type { Episode } from "@/lib/caring-contacts/episode";
 import type { InboundReplyWithText } from "@/lib/caring-contacts/inbound-replies";
 import { planId as toPlanId } from "@/lib/caring-contacts/ids";
@@ -336,6 +337,7 @@ export default async function CaringContactsPatientOverviewPage({
     return {
       kind: "episode",
       record: chosen,
+      asAt: systemClock().now(),
       episode: episodeRead.released,
       otherPlanCount: plansForPatient.length - 1,
       actions: planActionsContext(chosen, assignmentRead.released),

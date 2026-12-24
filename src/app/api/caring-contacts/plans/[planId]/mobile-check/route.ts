@@ -22,6 +22,7 @@ import {
 import { senderTransport } from "@/lib/caring-contacts-server/contact-sender";
 import { isAccessObjectIdShape } from "@/lib/caring-contacts/access-audit";
 import { planId, type PlanId } from "@/lib/caring-contacts/ids";
+import { hasOpenOptOutFor, inboundReplyActorsForTeam } from "@/lib/caring-contacts/inbound-replies";
 import { MOBILE_CHECK_MESSAGE } from "@/lib/caring-contacts/mobile-check";
 import type { TransitionResult } from "@/lib/caring-contacts/model";
 import type { Actor } from "@/lib/caring-contacts/permissions";
@@ -31,8 +32,10 @@ import {
   type CaringContactRepository,
   type PlanRecord,
 } from "@/lib/caring-contacts/repository";
+import { isWithinApprovedSendWindow } from "@/lib/caring-contacts/schedule";
 import { serviceStopBlocksDispatch } from "@/lib/caring-contacts/service-state";
 import { isDesignatedFictionalMobile, toAustralianMobileE164 } from "@/lib/caring-contacts/transport/phone";
+import type { MessageTransport } from "@/lib/caring-contacts/transport/types";
 import { logger } from "@/lib/logger";
 
 export const runtime = "nodejs";
@@ -47,6 +50,11 @@ const mobileCheckSchema = z.discriminatedUnion("action", [
 ]);
 
 const SEND_FAILED: TransitionResult<never> = { ok: false, reason: REPOSITORY_REFUSALS.mobileCheckSendFailed };
+
+const IN_PROGRESS: TransitionResult<never> = { ok: false, reason: REPOSITORY_REFUSALS.mobileCheckInProgress };
+const OUTSIDE_HOURS: TransitionResult<never> = { ok: false, reason: REPOSITORY_REFUSALS.mobileCheckOutsideHours };
+const OPT_OUT_OPEN: TransitionResult<never> = { ok: false, reason: REPOSITORY_REFUSALS.mobileCheckOptOutOpen };
+const numbersBeingChecked = new Set<string>();
 
 /**
  * Sends the test text, then records it. The send happens BEFORE the write, so the write's own
@@ -70,12 +78,17 @@ async function sendMobileCheck(
   if (!plan || plan.plan.version !== input.expectedVersion || isTerminalPlan(plan.plan.state)) return record();
   if (serviceStopBlocksDispatch(await store.getServiceState({ actor }))) return record();
 
+  // After a STOP, no text of any kind goes until a person has followed it up.
+  // Read as the service, like the sender: a role that may not see replies would get an empty list.
+  const { reader } = inboundReplyActorsForTeam(plan.plan.teamId);
+  if (hasOpenOptOutFor(input.planId, await store.listOpenInboundReplies({ actor: reader }))) return OPT_OUT_OPEN;
+
   const episode = await store.getEpisode(input.planId, { actor });
   if (!episode) return { ok: false, reason: REPOSITORY_REFUSALS.notFound };
   const to = toAustralianMobileE164(episode.patientMobileNumber);
   if (to === null) return { ok: false, reason: REPOSITORY_REFUSALS.patientMobileInvalid };
 
-  let transport;
+  let transport: MessageTransport;
   try {
     transport = senderTransport().transport;
   } catch (error) {
@@ -84,13 +97,33 @@ async function sendMobileCheck(
     });
     return SEND_FAILED;
   }
+  // The simulated transport reaches nobody, so the demo's number check works at any hour.
+  if (transport.reachesRealPhones && !isWithinApprovedSendWindow(new Date())) return OUTSIDE_HOURS;
+
   // A real carrier never texts one of the prototype's reserved fictional numbers.
   if (transport.reachesRealPhones && isDesignatedFictionalMobile(to)) return SEND_FAILED;
 
+  // One at a time for each number: a double press, or two screens, must not text the patient twice.
+  // Held in this process only; a second app instance has its own.
+  if (numbersBeingChecked.has(to)) return IN_PROGRESS;
+  numbersBeingChecked.add(to);
+  try {
+    return await sendAndRecord(transport, to, input.planId, record);
+  } finally {
+    numbersBeingChecked.delete(to);
+  }
+}
+
+async function sendAndRecord(
+  transport: MessageTransport,
+  to: string,
+  plan: PlanId,
+  record: () => Promise<TransitionResult<PlanRecord>>,
+): Promise<TransitionResult<PlanRecord>> {
   const sent = await transport.send({
     to,
     body: MOBILE_CHECK_MESSAGE,
-    reference: `mobile-check-${input.planId}`,
+    reference: `mobile-check-${plan}`,
     deliveryReceiptUrl: null,
   });
   // "unknown" is treated as a failure too: nothing is recorded, and the staff member can send again.

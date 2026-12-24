@@ -31,6 +31,9 @@ export const OPERATIONAL_ALERT_CLASSES: readonly AlertClass[] = Object.freeze([
   "carrierRateLimited",
 ]);
 
+/** Reasons delivered whatever the opt-ins say, though their class is otherwise opt-in. */
+export const ALWAYS_DELIVERED_REASONS: readonly StaffAlertReason[] = Object.freeze(["crisis-reply-unconfirmed"]);
+
 export function isOperationalAlertClass(alertClass: AlertClass): boolean {
   return OPERATIONAL_ALERT_CLASSES.includes(alertClass);
 }
@@ -48,6 +51,10 @@ export const STAFF_ALERT_REASONS = Object.freeze([
   "carrier-reported-undelivered",
   /** The approved sending window closed before messages could go (for example, a sender outage). */
   "sending-window-missed",
+  /** The automatic crisis-line reply to an incoming text may not have reached the person. */
+  "crisis-reply-unconfirmed",
+  /** A message is being held because a STOP from the patient has not been followed up. */
+  "opt-out-not-followed-up",
   /** Sent, but what happened could not be confirmed or recorded; a person must check. */
   "outcome-needs-checking",
   /** The carrier answered "too many requests"; this run stopped sending. */

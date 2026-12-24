@@ -9,7 +9,8 @@
 // exists will be seen by a person, and an opt-out that has paused the plan stops the next caring
 // message. The automatic reply is attempted whether or not recording succeeded -- a failed store
 // write is no reason to leave a person who may be in crisis without the crisis numbers -- and the
-// loop guard makes a carrier's retry of the same message cost no second reply.
+// loop guard makes a carrier's retry of the same message cost no second reply. A reply the carrier
+// clearly refused gives its window back.
 //
 // PRIVACY. The report carries counts, a kind and reason codes. Never the number, the words, a
 // plan id or a patient id: it is logged by the route, and how many of this team's plans matched a
@@ -33,6 +34,8 @@ import type { MessageTransport } from "./transport/types";
 export type InboundAutoReplyOutcome =
   /** The transport took it (or, for the simulated transport, "sent" it). */
   | "sent"
+  /** It may or may not have left: the window stays claimed and the route flags it for staff. */
+  | "unconfirmed"
   /** This number was answered within the window: nothing sent (the loop guard). */
   | "rateLimited"
   /** Not sent; `autoReplyReason` says why. */
@@ -155,14 +158,23 @@ export async function receiveInboundTextMessage(input: ReceiveInboundTextMessage
       deliveryReceiptUrl: null,
     });
     if (sent.outcome === "rejected") {
+      // Nothing reached the phone, so the window is given back: the person's next text must still
+      // get the crisis numbers.
+      report.autoReplyReason = sent.reason;
+      try {
+        await input.store.releaseInboundAutoReply({ senderKey: input.senderKey });
+      } catch (error) {
+        report.failures.push(error instanceof Error ? `loop-guard-release:${error.name}` : "loop-guard-release");
+      }
+    } else if (sent.outcome === "unknown") {
+      // May have reached the phone; never re-sent, so the window stays claimed.
+      report.autoReply = "unconfirmed";
       report.autoReplyReason = sent.reason;
     } else {
-      // `unknown` may have reached the phone; it is never re-sent, exactly as the sender never
-      // re-sends. The window is already claimed, so a retry of this message will not try again.
       report.autoReply = "sent";
-      if (sent.outcome === "unknown") report.autoReplyReason = sent.reason;
     }
   } catch (error) {
+    report.autoReply = "unconfirmed";
     report.autoReplyReason = error instanceof Error ? error.name : "unknown-error";
   }
   return report;

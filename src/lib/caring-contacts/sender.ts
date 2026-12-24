@@ -28,6 +28,11 @@
 // refused `stale-version` before it sends anything. The key is fresh on purpose: a replayed key
 // returns the ORIGINAL success, which would let two runs both believe they had claimed.
 //
+// LAST LOOK. Consent, death and the safety stop can change in the seconds after the claim, so the
+// stop, the plan, the contact and the sending window are all read again immediately before the
+// provider call (`reasonNotToSend`). Anything wrong sends nothing and records the truth: missed, or
+// the contact's own cancellation -- never "sent".
+//
 // NO AUTOMATIC RE-SENDS. The contact lifecycle has no way back from `processing` to `scheduled`,
 // and that is kept: once a send has been attempted, the outcome is recorded (sent, not sent, or
 // "status unavailable" when the carrier's answer was ambiguous) and a person reviews anything that
@@ -58,18 +63,20 @@ import { randomUUID } from "node:crypto";
 
 import { awstCalendarDay, type Clock } from "./clock";
 import { actorId, idempotencyKey, type ContactId, type PathwayVersionId, type PlanId, type TeamId } from "./ids";
+import { hasOpenOptOutFor } from "./inbound-replies";
 import { renderGovernedMessage } from "./message-copy";
 import type { ProviderStatus } from "./model";
 import type { Actor, SystemActor } from "./permissions";
 import type { CaringContactRepository, PlanRecord, StoredContact, WriteContext } from "./repository";
 import { calculateRetryDelayMs } from "./retry-queue";
+import { STUCK_SENDING_AFTER_MINUTES } from "./schedule-view";
 import { isWithinApprovedSendWindow } from "./schedule";
 import { DEFAULT_CONTACT_RETRY_POLICY, type ContactRetryPolicy } from "./service-rules";
 import { serviceStopBlocksDispatch } from "./service-state";
 import type { PathwayVersion } from "./pathway-versions";
 import { isDesignatedFictionalMobile, toAustralianMobileE164 } from "./transport/phone";
 import { CARRIER_RATE_LIMITED_REASON } from "./transport/telstra";
-import type { MessageTransport } from "./transport/types";
+import type { MessageTransport, TextMessageSendResult } from "./transport/types";
 
 export const SENDER_ACTOR_ID = actorId("system-contact-sender");
 
@@ -106,12 +113,20 @@ export type SenderOutcomeKind =
   | "needsReview"
   /** The approved window closed before it could go: recorded missed. */
   | "missedWindowClosed"
+  /** The patient asked to stop and nobody has followed that up: left scheduled, not claimed. */
+  | "heldForOptOut"
+  /** Claimed, then held at the last look (stop, pause, window): nothing sent, recorded missed. */
+  | "stoppedBeforeSend"
+  /** Claimed, then its plan ended (withdrawal, death) before the send: nothing sent, cancelled. */
+  | "cancelledBeforeSend"
   /** Another run claimed it first, or the store refused the claim. Nothing sent by this run. */
   | "notClaimed"
   /** Sent, but the store refused to record it. Needs a person; never re-sent. */
   | "sentButNotRecorded"
   /** No delivery receipt within the timeout: recorded status unavailable. */
   | "receiptTimedOut"
+  /** Still "being sent" after 15 minutes (a crash, a lost write): a person checks. Never re-sent. */
+  | "outcomeNeedsChecking"
   /** An unexpected error; the contact is left as it was or as far as it got. */
   | "error";
 
@@ -131,6 +146,8 @@ export type SenderRunReport = {
   serviceStopped: boolean;
   /** The carrier throttled a send, so this run stopped claiming contacts (see the file header). */
   carrierRateLimited: boolean;
+  /** The carrier could not be signed in to, so this run claimed nothing more. */
+  signInFailed: boolean;
   /** Whether this run's heartbeat was stored. False with no teams configured, or if the write failed. */
   heartbeatRecorded: boolean;
   outcomes: SenderContactOutcome[];
@@ -167,6 +184,7 @@ export async function runContactSender(input: RunContactSenderInput): Promise<Se
     transport: input.transport.kind,
     serviceStopped: false,
     carrierRateLimited: false,
+    signInFailed: false,
     heartbeatRecorded: false,
     outcomes: [],
   };
@@ -175,6 +193,9 @@ export async function runContactSender(input: RunContactSenderInput): Promise<Se
   if (input.teamIds.length === 0) return report;
 
   await runSenderPasses(input, report, now);
+  // A run that could not sign in sent nothing it should have: no heartbeat, so a lasting failure
+  // raises the stalled-sender alert.
+  if (report.signInFailed) return report;
 
   // Only reached when the run completed. The first configured team's dispatcher writes it: the
   // heartbeat is service-wide, and the store accepts it from the system dispatcher only.
@@ -196,11 +217,18 @@ async function runSenderPasses(input: RunContactSenderInput, report: SenderRunRe
 
   // The stop is service-wide and readable by any actor. Checked once up front so a stopped service
   // makes no writes at all; the store refuses a dispatch write during a stop as well.
+  // First, and even while stopped: it only reads, and nobody else would say a send was interrupted.
+  for (const teamId of input.teamIds) await reportStuckSends(input, report, teamId, now);
+
   const firstReader = senderActorsForTeam(input.teamIds[0]).reader;
   if (serviceStopBlocksDispatch(await input.store.getServiceState({ actor: firstReader }))) {
     report.serviceStopped = true;
     return;
   }
+
+  // Signed in before any message is chosen. A failure still lets the passes below record closed
+  // windows and missing receipts; it only stops claiming.
+  await signIn(input, report);
 
   for (const teamId of input.teamIds) {
     const { reader, dispatcher } = senderActorsForTeam(teamId);
@@ -230,7 +258,15 @@ async function runSenderPasses(input: RunContactSenderInput, report: SenderRunRe
           if (report.carrierRateLimited) break;
           if (now.getTime() < stored.planned.sendAt.getTime() + dispatchDelayMs) continue;
           try {
-            await dispatchOne(input, record, stored, { reader, dispatcher, pathways, now, note, report });
+            // The clock is read again for every message: a run can outlast a sending window.
+            await dispatchOne(input, record, stored, {
+              reader,
+              dispatcher,
+              pathways,
+              now: input.clock.now(),
+              note,
+              report,
+            });
           } catch (error) {
             note(stored, "error", error instanceof Error ? error.name : "unknown-error");
           }
@@ -247,6 +283,21 @@ async function runSenderPasses(input: RunContactSenderInput, report: SenderRunRe
       }
     }
   }
+}
+
+/** False when nothing may be claimed because the carrier cannot be signed in to. */
+async function signIn(input: RunContactSenderInput, report: SenderRunReport): Promise<boolean> {
+  if (report.signInFailed) return false;
+  let result: { ok: true } | { ok: false; reason: string } | undefined;
+  try {
+    result = await input.transport.prepare?.();
+  } catch {
+    result = { ok: false, reason: "carrier-authentication-failed" };
+  }
+  if (result === undefined || result.ok) return true;
+  report.signInFailed = true;
+  if (result.reason === CARRIER_RATE_LIMITED_REASON) report.carrierRateLimited = true;
+  return false;
 }
 
 type DispatchContext = {
@@ -328,6 +379,15 @@ async function dispatchOne(
   });
   if (!rendered.ok) return needsReview(rendered.issue.code);
 
+  // Again, so a token that expired during the run is renewed before the claim, not during the send.
+  if (!(await signIn(input, context.report))) return;
+  if (!isWithinApprovedSendWindow(input.clock.now())) return;
+
+  if (await hasOpenOptOut(input, planId, reader)) {
+    note(stored, "heldForOptOut", "opt-out-not-followed-up");
+    return;
+  }
+
   // THE CLAIM. Everything above only read; this is the first write, and only its winner sends.
   const claimed = await input.store.startContactDispatch(
     { planId, contactId, expectedContactVersion: stored.contact.version },
@@ -338,12 +398,29 @@ async function dispatchOne(
     return;
   }
 
-  const result = await input.transport.send({
-    to,
-    body: rendered.text,
-    reference: contactId,
-    deliveryReceiptUrl: input.deliveryReceiptUrlFor?.({ teamId: record.plan.teamId, planId, contactId }) ?? null,
-  });
+  const block = await reasonNotToSend(input, record, stored, reader);
+  if (block !== null) {
+    if (block.contactState === "cancelled") {
+      note(stored, "cancelledBeforeSend", block.reason);
+      return;
+    }
+    const marked = await markMissed(input, record, contactId, claimed.value.contact.version, dispatcher);
+    note(stored, marked.ok ? "stoppedBeforeSend" : "error", marked.ok ? block.reason : marked.reason);
+    return;
+  }
+
+  // A send that throws may have left the building: recorded as unknown, never left part-way.
+  let result: TextMessageSendResult;
+  try {
+    result = await input.transport.send({
+      to,
+      body: rendered.text,
+      reference: contactId,
+      deliveryReceiptUrl: input.deliveryReceiptUrlFor?.({ teamId: record.plan.teamId, planId, contactId }) ?? null,
+    });
+  } catch {
+    result = { outcome: "unknown", reason: "carrier-send-failed" };
+  }
 
   if (result.outcome === "rejected") {
     if (result.reason === CARRIER_RATE_LIMITED_REASON) context.report.carrierRateLimited = true;
@@ -372,6 +449,86 @@ async function dispatchOne(
   );
   if (result.outcome === "unknown") note(stored, "sentStatusUnknown", result.reason);
   else note(stored, "sent", recorded.ok ? undefined : recorded.reason);
+}
+
+/**
+ * A STOP pauses only a plan that is already running. One sent before the plan started, or to a
+ * paused plan that is then resumed, holds the messages until a person marks it followed up.
+ */
+async function hasOpenOptOut(input: RunContactSenderInput, plan: PlanId, reader: Actor): Promise<boolean> {
+  return hasOpenOptOutFor(plan, await input.store.listOpenInboundReplies({ actor: reader }));
+}
+
+/**
+ * The last look before the provider call: why this claimed contact must not go, or null. The reads
+ * are of what a person can change in the seconds after the claim. A read that fails is a reason not
+ * to send: nothing has left, so "not sent" is the truth.
+ */
+async function reasonNotToSend(
+  input: RunContactSenderInput,
+  record: PlanRecord,
+  stored: StoredContact,
+  reader: Actor,
+): Promise<{ reason: string; contactState?: StoredContact["contact"]["state"] } | null> {
+  const planId = record.plan.id;
+  try {
+    const plan = await input.store.getPlan(planId, { actor: reader });
+    const contacts = await input.store.listContacts(planId, { actor: reader });
+    const contactState = contacts.find((entry) => entry.contact.id === stored.contact.id)?.contact.state;
+    if (serviceStopBlocksDispatch(await input.store.getServiceState({ actor: reader }))) {
+      return { reason: "service-stopped", contactState };
+    }
+    if (plan?.plan.state !== "active") return { reason: `plan-${plan?.plan.state ?? "unavailable"}`, contactState };
+    if (await hasOpenOptOut(input, planId, reader)) return { reason: "opt-out-not-followed-up", contactState };
+    if (contactState !== "processing") return { reason: `contact-${contactState ?? "unavailable"}`, contactState };
+    const now = input.clock.now();
+    if (windowClosed(stored, now) || !isWithinApprovedSendWindow(now)) {
+      return { reason: "outside-approved-send-window", contactState };
+    }
+    return null;
+  } catch {
+    return { reason: "pre-send-check-failed" };
+  }
+}
+
+async function reportStuckSends(
+  input: RunContactSenderInput,
+  report: SenderRunReport,
+  teamId: TeamId,
+  now: Date,
+): Promise<void> {
+  const { reader } = senderActorsForTeam(teamId);
+  try {
+    const startedBefore = new Date(now.getTime() - STUCK_SENDING_AFTER_MINUTES * 60_000);
+    const dispatches = await input.store.listDispatches(
+      { fromIso: new Date(0).toISOString(), toIso: startedBefore.toISOString() },
+      { actor: reader },
+    );
+    const unreported = dispatches.filter((dispatch) => dispatch.reportedStatus === null);
+    for (const planId of new Set(unreported.map((dispatch) => dispatch.planId))) {
+      for (const stored of await input.store.listContacts(planId, { actor: reader })) {
+        if (stored.contact.state !== "processing") continue;
+        if (!unreported.some((dispatch) => dispatch.contactId === stored.contact.id)) continue;
+        report.outcomes.push({
+          teamId,
+          planId,
+          contactId: stored.contact.id,
+          sequence: stored.planned.sequence,
+          outcome: "outcomeNeedsChecking",
+        });
+      }
+    }
+  } catch (error) {
+    // Never stops the run: the messages due now still have to go.
+    report.outcomes.push({
+      teamId,
+      planId: "" as PlanId,
+      contactId: "" as ContactId,
+      sequence: 0,
+      outcome: "error",
+      reason: error instanceof Error ? error.name : "unknown-error",
+    });
+  }
 }
 
 async function timeOutMissingReceipts(

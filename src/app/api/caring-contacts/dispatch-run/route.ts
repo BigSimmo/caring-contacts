@@ -28,7 +28,7 @@ import {
   senderTeamIds,
   senderTransport,
 } from "@/lib/caring-contacts-server/contact-sender";
-import { raiseSenderRunAlerts } from "@/lib/caring-contacts-server/staff-alerts";
+import { alertDeliveryStatus, raiseSenderRunAlerts } from "@/lib/caring-contacts-server/staff-alerts";
 import { caringContactsStore } from "@/lib/caring-contacts-server/store";
 import { isCaringContactsWorkspaceEnabled } from "@/lib/caring-contacts-server/workspace-gate";
 import { systemClock } from "@/lib/caring-contacts/clock";
@@ -93,6 +93,13 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
+  // The connection test above is allowed (it goes to a staff phone); patients are not texted until
+  // somebody would actually be told when it fails.
+  if (resolved.transport.reachesRealPhones && alertDeliveryStatus() !== "webhook") {
+    logger.error("Caring Contacts sender refused to run: staff alerts are not real");
+    return json({ refusal: "alerts-not-real" }, 503);
+  }
+
   const store = await caringContactsStore();
   const report = await runContactSender({
     store,
@@ -107,6 +114,7 @@ export async function POST(request: Request): Promise<Response> {
     transport: report.transport,
     serviceStopped: report.serviceStopped,
     carrierRateLimited: report.carrierRateLimited,
+    signInFailed: report.signInFailed,
     heartbeatRecorded: report.heartbeatRecorded,
     counts,
   });

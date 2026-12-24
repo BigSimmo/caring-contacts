@@ -197,6 +197,8 @@ export class ContactsStore {
       auditAction: method,
       objectType: "contact",
       objectId: input.contactId,
+      // As the in-memory store: a safety stop refuses starting a send, never recording its outcome.
+      bypassServiceStopGate: action.type !== "startProcessing",
       stage: async (connection) => {
         const planRow = await this.ctx.selectPlanForUpdate(connection, input.planId);
         if (!planRow) return { ok: false, reason: REPOSITORY_REFUSALS.notFound };

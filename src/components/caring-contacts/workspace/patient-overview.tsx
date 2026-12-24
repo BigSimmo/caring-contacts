@@ -15,7 +15,8 @@ import {
 } from "@/lib/caring-contacts/repository";
 
 import { AutomatedState } from "./automated-state";
-import { CONTACT_STATE_LABELS, MESSAGE_TYPE_LABELS } from "./contact-vocabulary";
+import { isStuckSending } from "@/lib/caring-contacts/schedule-view";
+import { CONTACT_STATE_LABELS, MESSAGE_TYPE_LABELS, contactStateLabel } from "./contact-vocabulary";
 import { plural } from "./count-wording";
 import { PatientReplies } from "./inbound-replies";
 import { ListEmptyState } from "./list-empty-state";
@@ -191,6 +192,8 @@ export type PatientOverviewView =
        * never inferred here. The plan is still shown; the person is not.
        */
       episode: Episode | null;
+      /** When the page was read, so a contact stuck "being sent" can be said to need checking. */
+      asAt?: Date;
       /** How many OTHER plans this team holds for this patient, so the reader knows this is one of several. */
       otherPlanCount: number;
       /**
@@ -255,6 +258,7 @@ export function PatientOverview({ patientId, view }: PatientOverviewProps) {
       inboundReplies={view.inboundReplies ?? null}
       mayFollowUpReplies={view.mayFollowUpReplies ?? false}
       updates={view.updates}
+      asAt={view.asAt}
     />
   );
 }
@@ -306,7 +310,9 @@ function EpisodeOverview({
   inboundReplies,
   mayFollowUpReplies,
   updates,
+  asAt,
 }: {
+  asAt?: Date;
   patientId: string;
   record: PlanRecord;
   episode: Episode | null;
@@ -583,7 +589,7 @@ function EpisodeOverview({
 
         <ul aria-label="Twelve-month schedule" className="mt-4 grid min-w-0 gap-3 lg:grid-cols-2">
           {entries.map((entry) => (
-            <ScheduleEntry key={entry.contact.id} entry={entry} plan={record} />
+            <ScheduleEntry key={entry.contact.id} entry={entry} plan={record} asAt={asAt} />
           ))}
         </ul>
 
@@ -613,7 +619,7 @@ function EpisodeOverview({
  * exactly, while a cancelled contact on a plan still running cannot, and the row must not claim the
  * first when it is looking at the second.
  */
-function ScheduleEntry({ entry, plan }: { entry: StoredContact; plan: PlanRecord }) {
+function ScheduleEntry({ entry, plan, asAt }: { entry: StoredContact; plan: PlanRecord; asAt?: Date }) {
   const explanation = notSentExplanation(entry, plan);
 
   return (
@@ -622,7 +628,8 @@ function ScheduleEntry({ entry, plan }: { entry: StoredContact; plan: PlanRecord
         {entry.planned.cadenceLabel} &middot; {entry.planned.calendarDay} (AWST)
       </p>
       <p className="mt-0.5 text-sm leading-6 text-[color:var(--text-muted)]">
-        {MESSAGE_TYPE_LABELS[entry.planned.messageType]} &middot; {CONTACT_STATE_LABELS[entry.contact.state]}
+        {MESSAGE_TYPE_LABELS[entry.planned.messageType]} &middot;{" "}
+        {contactStateLabel(entry.contact.state, isStuckSending(entry, asAt))}
       </p>
       {entry.planned.messageType === "closing" ? (
         <p className="mt-0.5 max-w-[var(--measure)] text-xs leading-5 text-[color:var(--text-muted)]">

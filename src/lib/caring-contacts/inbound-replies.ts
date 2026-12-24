@@ -295,3 +295,8 @@ export function inboundReplyActorsForTeam(team: TeamId): { reader: Actor; record
     recorder: { id: INBOUND_REPLY_ACTOR_ID, teamId: team, systemRole: "inboundReplyRecorder" },
   };
 }
+
+/** True while a STOP on this plan is waiting for a person: nothing may be texted to the patient. */
+export function hasOpenOptOutFor(plan: PlanId, open: readonly InboundReplyRecord[]): boolean {
+  return open.some((reply) => reply.planId === plan && reply.kind === "optOutRequest");
+}

@@ -20,7 +20,12 @@ import type { SystemActor } from "../permissions";
 import type { CaringContactRepository } from "../repository";
 
 import type { StaffAlertDelivery } from "./delivery";
-import { isOperationalAlertClass, type StaffAlert, type StaffAlertReason } from "./staff-alert";
+import {
+  ALWAYS_DELIVERED_REASONS,
+  isOperationalAlertClass,
+  type StaffAlert,
+  type StaffAlertReason,
+} from "./staff-alert";
 
 /**
  * The identity alert bookkeeping is written as. It holds the one system role there is (the grant
@@ -143,7 +148,8 @@ async function deliverOne(
   optInsByTeam: Map<TeamId, readonly AlertClass[]>,
   report: (outcome: StaffAlertOutcome, failure?: string) => StaffAlertDeliveryReport,
 ): Promise<StaffAlertDeliveryReport> {
-  if (!isOperationalAlertClass(alert.alertClass)) {
+  const always = alert.reason !== null && ALWAYS_DELIVERED_REASONS.includes(alert.reason);
+  if (!always && !isOperationalAlertClass(alert.alertClass)) {
     if (alert.teamId === null) return report("notOptedIn");
     if (!optInsByTeam.has(alert.teamId)) {
       optInsByTeam.set(
