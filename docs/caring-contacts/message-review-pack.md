@@ -262,9 +262,9 @@ every screen showing the wording changes with it. Do not retype the outcome onto
 1. **The original review pack's content, structure and any prior review notes.** Never present in
    this repository; this document is a reconstruction from the code.
 2. **The Lifeline `13 11 14` and 13YARN `13 92 76` numbers**, and the Mental Health Emergency
-   Response Line numbers `1300 555 788` (Perth) and `1800 676 822` (Peel) in Message C. No source and
-   no verification date is recorded anywhere in the repository, and no check ages them. To verify —
-   no network access in this session.
+   Response Line numbers `1300 555 788` (Perth) and `1800 676 822` (Peel) in Message C. Checked
+   against the services' own websites on 24 December 2026 and unchanged; sources and dates are in
+   `docs/caring-contacts-crisis-lines.md`. No automatic check ages them.
 3. **That the two patient-visible strings above are the complete set.** They are the complete set
    reachable from `src/lib/caring-contacts/message-copy.ts` and the demo seed's
    `messageTextByType`. A pathway version stored in a database carries its own message text

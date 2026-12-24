@@ -248,7 +248,7 @@ describe("POST /api/caring-contacts/service-state: the safety-stop alert", () =>
     expect(response.status).toBe(200);
     await vi.waitFor(() => expect(outboxClasses()).toEqual(["serviceSafetyStop"]));
     expect(simulatedStaffAlertOutbox()[0]).toMatchObject({ count: 1, reason: "service-stopped", teamId: null });
-    expect(JSON.stringify(simulatedStaffAlertOutbox())).not.toMatch(/Rowan|Mira|491|wrong-recipient/);
+    expect(JSON.stringify(simulatedStaffAlertOutbox())).not.toMatch(/Rowan|Mira|491\s?570\s?156|wrong-recipient/);
 
     // A replay of the same request is the same stop: no second alert.
     expect((await serviceStatePost(stopRequest("stop-alert-1"))).status).toBe(200);

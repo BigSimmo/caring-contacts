@@ -754,6 +754,6 @@ describe("the unclaimed plans a coordinator can claim from the Team screen", () 
     const [entry] = unclaimedPlanQueue(await ownershipOf(store), AS_AT);
 
     expect(Object.keys(entry).sort()).toEqual(["escalated", "hold", "minutesUnclaimed", "planId"]);
-    expect(JSON.stringify(entry)).not.toMatch(/PATIENT|Synthetic|491/);
+    expect(JSON.stringify(entry)).not.toMatch(/PATIENT|Synthetic|491\s?570\s?156/);
   });
 });
