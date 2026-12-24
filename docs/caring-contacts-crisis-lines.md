@@ -11,7 +11,7 @@
 
 ## Crisis Lines Reference
 
-The following real public crisis lines are utilised across Caring Contacts and Care Plan surfaces. The table records the repository's intended public-service contact values, not synthetic patient contacts. Numbers and availability have not been independently re-verified for this consolidation; confirm them against the official sources and record the verification dates before treating this table as current clinical evidence.
+The following real public crisis lines are utilised across Caring Contacts and Care Plan surfaces. The table records the repository's intended public-service contact values, not synthetic patient contacts. The numbers were last checked against the official websites on 24 December 2026 (see [Verification history](#verification-history)); that check is not clinical sign-off.
 
 | Service                 | Telephone Number | Availability & Scope                                                                                                                                      | Where Used in Repository                                                  |
 | ----------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
@@ -35,3 +35,11 @@ The following real public crisis lines are utilised across Caring Contacts and C
    - Check official service websites (Triple Zero, Lifeline, 13YARN, WA Health EMHS for MHERL and Rurallink).
    - Validate operating hours, geographic scope, and dialing formats.
    - Update verification logs and associated contract assertions (e.g. in `tests/care-plan-domain.test.ts` and `docs/care-plan/crisis-lines-verification.md`).
+
+## Verification history
+
+| Date       | Checked by                              | Result                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ---------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-24 | Claude, from the services' own websites | All numbers match. [Lifeline](https://www.lifeline.org.au/) 13 11 14, 24 hours. [13YARN](https://www.13yarn.org.au/) 13 92 76, 24 hours. [MHERL](https://emhs.health.wa.gov.au/Hospitals-and-Services/Mental-Health-Alcohol-and-Other-Drugs/Inpatient-and-Other-Services/MHERL) 1300 555 788 (Perth) and 1800 676 822 (Peel), 24 hours. [Rurallink](https://emhs.health.wa.gov.au/Hospitals-and-Services/Mental-Health-Alcohol-and-Other-Drugs/Inpatient-and-Other-Services/Rurallink) 1800 552 002, 4.30 pm to 8.30 am weeknights and 24 hours on weekends and public holidays (page copy dated 16 November 2026). 000 is confirmed on the Lifeline, 13YARN and WA Health pages. No number was dialled. |
+
+Next check due: 24 June 2027, or before any pilot if that is sooner.
